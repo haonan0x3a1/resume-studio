@@ -27,3 +27,10 @@ src/assets/profile.*
 *.sqlite*
 *.resume.json
 *.local.json
+# App preferences, metadata and legacy documents are private too.
+appearance.json
+window.json
+library.json
+library.previous.json
+resume.json
+*.resumebackup.*

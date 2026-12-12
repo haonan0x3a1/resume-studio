@@ -40,6 +40,32 @@ async function choose(file) {
     dialog.showMessageBox = async () => ({ response: 1 })
   }, file)
 }
+// Use real on-disk files so the preload can resolve a Finder drop without
+// exposing the file's path to page JavaScript.
+async function drop(files) {
+  const input = await page.evaluateHandle(() => {
+    const input = document.createElement('input')
+    input.type = 'file'
+    input.multiple = true
+    input.hidden = true
+    document.body.append(input)
+    return input
+  })
+  await input.setInputFiles(files)
+  const data = await input.evaluateHandle((el) => {
+    const data = new DataTransfer()
+    for (const file of el.files) data.items.add(file)
+    el.remove()
+    return data
+  })
+  const target = page.locator('.workspace')
+  await target.dispatchEvent('dragover', { dataTransfer: data })
+  await page.locator('.drop-curtain').waitFor()
+  await target.dispatchEvent('drop', { dataTransfer: data })
+  await page.locator('.drop-curtain').waitFor({ state: 'detached' })
+  await data.dispose()
+  await input.dispose()
+}
 async function checkLayout() {
   const data = await page.locator('.canvas').evaluate((c) => {
     const nodes = Array.from(c.querySelectorAll('.scaled-sheet .sheet'))
@@ -165,6 +191,19 @@ try {
   await page.getByText('资料库已恢复').waitFor()
   assert.equal((await read()).resumes.length, 1)
   console.log('OK favorites, archive, trash, document exchange, backup, restore')
+  await drop([path.join(home, 'full.resumebackup')])
+  await page.getByText('完整备份请在「设置 → 从备份恢复」中打开。').waitFor()
+  await drop([path.join(home, 'one.resume'), path.join(home, 'full.resumebackup')])
+  await page.getByText('请一次拖入一份简历。').waitFor()
+  assert.equal((await read()).resumes.length, 1)
+  await drop([path.join(home, 'one.resume')])
+  await page.locator('.canvas').waitFor()
+  await page.getByText('已导入独立副本').waitFor()
+  const copied = await read()
+  assert.deepEqual(copied.resumes[0].doc, copied.resumes[1].doc)
+  assert.notEqual(copied.resumes[0].id, copied.resumes[1].id)
+  await click('返回简历库')
+  console.log('OK single Finder file import, rejecting multi-file drops and backup drops')
   await click('打开测试版')
   await page.locator('.scaled-sheet .rs-name .field').fill('最后一刻保存')
   await app.close()

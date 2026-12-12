@@ -4,6 +4,7 @@ import { mkdtempSync, readFileSync, readdirSync, writeFileSync, rmSync, existsSy
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { Vault } from '../app/vault'
+import { readMode, writeMode, readBounds, storeBounds, placeWindow } from '../app/preferences'
 import { legacy } from '../src/legacy'
 import { blocks, measure, paginate, compact } from '../src/pagination'
 import { sample } from '../src/sample'
@@ -158,7 +159,8 @@ test('pagination keeps headings with entries, never loses a row and flags excess
   assert.equal(result.leading, 1.28)
 })
 
-import { repairCMap } from '../app/pdf'
+import { repairCMap, improveSearch } from '../app/pdf'
+import { PDFDocument, PDFName, PDFArray, PDFRawStream, decodePDFRawStream } from 'pdf-lib'
 test('ToUnicode only normalizes compatibility radicals and ligatures on the target side', () => {
   const cmap = '2 beginbfchar\n<02> <2F2F>\n<FB00> <FB03>\nendbfchar\n<10> <FB03>'
   assert.equal(
@@ -180,4 +182,58 @@ test('manual restore rescues a library even when both metadata files are damaged
   const files = readdirSync(v.backups)
   assert.equal(files.length, 1)
   assert.equal(readFileSync(join(v.backups, files[0], 'library.json'), 'utf8'), 'invalid current')
+})
+
+test('appearance is local to this Mac and malformed or untrusted values fall back safely', (t) => {
+  const dir = temp(t).root
+  const file = join(dir, 'appearance.json')
+  assert.equal(readMode(dir), 'system')
+  for (const mode of ['light', 'dark', 'system']) {
+    writeMode(dir, mode)
+    assert.equal(readMode(dir), mode)
+  }
+  writeMode(dir, 'dark')
+  for (const bad of ['__proto__', 'constructor', 'auto', null, 42, ['light']]) {
+    assert.throws(() => writeMode(dir, bad))
+    assert.equal(readMode(dir), 'dark')
+  }
+  for (const raw of ['{"mode":"constructor"}', '{}', 'nu', 'null', ' '.repeat(5000)]) {
+    writeFileSync(file, raw)
+    assert.equal(readMode(dir), 'system')
+    assert.equal(readFileSync(file, 'utf8'), raw)
+  }
+})
+test('window placement handles disconnected monitors and a smaller work area', (t) => {
+  const dir = temp(t).root
+  const area = { x: 0, y: 29, width: 1200, height: 740 }
+  assert.equal(readBounds(dir), undefined)
+  assert.deepEqual(placeWindow(undefined, area), area)
+  const rect = { x: -1560, y: 80, width: 1080, height: 700 }
+  storeBounds(dir, rect)
+  assert.deepEqual(readBounds(dir), rect)
+  assert.deepEqual(placeWindow(rect, area), { x: 0, y: 69, width: 1080, height: 700 })
+  assert.deepEqual(placeWindow(rect, { x: -1600, y: 0, width: 1600, height: 940 }), rect)
+  writeFileSync(join(dir, 'window.json'), '{"x":"not a number"}')
+  assert.equal(readBounds(dir), undefined)
+})
+
+test('PDF Type 3 blank glyphs retain their advance and fit inside the font bounds', async () => {
+  const doc = await PDFDocument.create()
+  const ctx = doc.context
+  const glyph = ctx.register(ctx.flateStream('333 0 0 0 0 0 d1\n'))
+  const visible = ctx.register(ctx.flateStream('824 0 50 -401 774 -319 d1\n50 -401 m\n50 -319 l\n'))
+  const font = ctx.obj({
+    Type: 'Font',
+    Subtype: 'Type3',
+    CharProcs: { space: glyph, rule: visible },
+    FontBBox: [50, -319, 774, -401],
+  })
+  ctx.register(font)
+  const stream = (ref: typeof glyph) =>
+    Buffer.from(decodePDFRawStream(ctx.lookup(ref) as PDFRawStream).decode()).toString('latin1')
+  const original = stream(visible)
+  improveSearch(doc)
+  assert.equal(font.lookup(PDFName.of('FontBBox'), PDFArray).toString(), '[ 0 -401 774 1 ]')
+  assert.equal(stream(glyph), '333 0 0 0 1 1 d1\n')
+  assert.equal(stream(visible), original)
 })

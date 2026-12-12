@@ -5,6 +5,8 @@ import {
   ipcMain,
   Menu,
   nativeImage,
+  nativeTheme,
+  screen,
   session,
   shell,
   type MenuItemConstructorOptions as MenuItem,
@@ -15,7 +17,15 @@ import { existsSync } from 'node:fs'
 import { PDFDocument } from 'pdf-lib'
 import { improveSearch } from './pdf'
 import { Vault, boundedRead, atomic, MB, imageURL, media } from './vault'
-import type { Command, Initial, PrintSpec } from '../src/api'
+import {
+  appearanceOptions,
+  type Appearance,
+  type AppearanceMode,
+  type Command,
+  type Initial,
+  type PrintSpec,
+} from '../src/api'
+import { minimum, placeWindow, readBounds, readMode, storeBounds, writeMode } from './preferences'
 import { type DB } from '../src/model'
 
 const name = 'Resume Studio'
@@ -26,6 +36,50 @@ if (!app.isPackaged && process.env.STUDIO_TEST_HOME) app.setPath('userData', pro
 else app.setPath('userData', home)
 let win: BrowserWindow | null = null
 let vault: Vault
+const userDir = app.getPath('userData')
+const modes = Object.keys(appearanceOptions) as AppearanceMode[]
+function appearance(): Appearance {
+  const contrast = nativeTheme.shouldUseHighContrastColors
+  return {
+    mode: nativeTheme.themeSource,
+    effective: nativeTheme.shouldUseDarkColors ? 'dark' : 'light',
+    contrast,
+    vibrancy: process.platform === 'darwin' && !nativeTheme.prefersReducedTransparency && !contrast,
+  }
+}
+function backdrop(state: Appearance) {
+  return state.vibrancy ? '#00000000' : state.effective === 'dark' ? '#202123' : '#fafbfb'
+}
+function refreshAppearance() {
+  const state = appearance()
+  const item = Menu.getApplicationMenu()?.getMenuItemById('appearance-' + state.mode)
+  if (item && !item.checked) item.checked = true
+  if (!win || win.isDestroyed()) return
+  if (process.platform === 'darwin') win.setVibrancy(state.vibrancy ? 'sidebar' : null)
+  win.setBackgroundColor(backdrop(state))
+  win.webContents.send('appearance', state)
+}
+function setAppearance(mode: unknown) {
+  nativeTheme.themeSource = writeMode(userDir, mode)
+  // Switching from System to the same effective color need not emit 'updated'.
+  refreshAppearance()
+}
+function appearanceMenu(): MenuItem[] {
+  return modes.map((mode) => ({
+    id: 'appearance-' + mode,
+    label: appearanceOptions[mode],
+    type: 'radio',
+    checked: mode === nativeTheme.themeSource,
+    click: () => {
+      try {
+        setAppearance(mode)
+      } catch (e) {
+        refreshAppearance()
+        dialog.showErrorBox('未能保存外观', message(e))
+      }
+    },
+  }))
+}
 const message = (e: unknown) => (e instanceof Error ? e.message : '操作失败')
 const filename = (s: string) =>
   String(s)
@@ -34,7 +88,16 @@ const filename = (s: string) =>
     .slice(0, 84) || '简历'
 function state(db: DB): Initial {
   const photos = vault.images(db)
-  return { db, photos, warning: vault.warning, folder: vault.root, version: app.getVersion() }
+  return {
+    db,
+    photos,
+    appearance: appearance(),
+    warning: vault.warning,
+    folder: vault.root.startsWith(app.getPath('home') + '/')
+      ? '~' + vault.root.slice(app.getPath('home').length)
+      : vault.root,
+    version: app.getVersion(),
+  }
 }
 function save(db: DB) {
   const saved = vault.save(db)
@@ -142,6 +205,7 @@ function setupIPC() {
     }
     return state(db)
   })
+  handle('appearance', setAppearance)
   handle('save', save)
   ipcMain.on('saveNow', (event, db) => {
     try {
@@ -153,8 +217,11 @@ function setupIPC() {
     }
   })
   handle('photo', choosePhoto)
-  handle('importResume', async () => {
-    const file = await pick('导入可编辑简历或旧版 JSON', ['resume', 'json'])
+  handle('importResume', async (dropped?: unknown) => {
+    if (dropped !== undefined && (typeof dropped !== 'string' || !/\.(resume|json)$/i.test(dropped))) {
+      throw new Error('请从访达中拖入一份 .resume 或旧版 resume.json。')
+    }
+    const file = dropped ?? (await pick('导入可编辑简历或旧版 JSON', ['resume', 'json']))
     if (!file) return null
     let resume
     try {
@@ -286,23 +353,37 @@ function createMenu() {
       },
       {
         label: '显示',
-        submenu: [action('预览简历', 'CmdOrCtrl+Shift+P', 'preview'), edit('切换全屏', 'togglefullscreen')],
+        submenu: [
+          { label: '外观', submenu: appearanceMenu() },
+          { type: 'separator' },
+          action('切换简历结构', 'CmdOrCtrl+Alt+1', 'toggleOutline'),
+          action('切换属性面板', 'CmdOrCtrl+Alt+2', 'toggleInspector'),
+          action('适应宽度', 'CmdOrCtrl+0', 'fitWidth'),
+          action('适应整页', 'CmdOrCtrl+9', 'fitPage'),
+          { type: 'separator' },
+          action('预览简历', 'CmdOrCtrl+Shift+P', 'preview'),
+          edit('切换全屏', 'togglefullscreen'),
+        ],
       },
       { label: '窗口', role: 'windowMenu' },
     ]),
   )
 }
 function createWindow() {
+  const bounds = readBounds(userDir)
+  const display = bounds ? screen.getDisplayMatching(bounds) : screen.getPrimaryDisplay()
+  const state = appearance()
   const view = (win = new BrowserWindow({
     title: name,
-    width: 1392,
-    height: 904,
-    minWidth: 980,
-    minHeight: 650,
+    ...placeWindow(bounds, display.workArea),
+    minWidth: Math.min(minimum.width, display.workArea.width),
+    minHeight: Math.min(minimum.height, display.workArea.height),
     show: false,
     titleBarStyle: 'hiddenInset',
     trafficLightPosition: { x: 18, y: 21 },
-    backgroundColor: '#F8F9F8',
+    backgroundColor: backdrop(state),
+    vibrancy: state.vibrancy ? 'sidebar' : undefined,
+    visualEffectState: 'followWindow',
     webPreferences: {
       preload: join(__dirname, 'preload.cjs'),
       nodeIntegration: false,
@@ -317,6 +398,13 @@ function createWindow() {
   view.webContents.on('will-navigate', (e) => e.preventDefault())
   view.webContents.on('will-redirect', (e) => e.preventDefault())
   view.once('ready-to-show', () => view.show())
+  view.on('close', () => {
+    try {
+      if (!view.isFullScreen()) storeBounds(userDir, view.getNormalBounds())
+    } catch {
+      // Window placement is optional. Never interrupt a pending document save.
+    }
+  })
   view.on('closed', () => {
     win = null
   })
@@ -342,6 +430,8 @@ else {
       vault = new Vault(join(app.getPath('userData'), 'Library'))
       const icon = join(__dirname, 'icon.png')
       if (!app.isPackaged && existsSync(icon)) app.dock?.setIcon(icon)
+      nativeTheme.themeSource = readMode(userDir)
+      nativeTheme.on('updated', refreshAppearance)
       createMenu()
       setupIPC()
       createWindow()

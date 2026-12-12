@@ -1,4 +1,13 @@
-import { decodePDFRawStream, PDFDict, PDFDocument, PDFName, PDFRawStream, PDFRef } from 'pdf-lib'
+import {
+  decodePDFRawStream,
+  PDFArray,
+  PDFDict,
+  PDFDocument,
+  PDFName,
+  PDFNumber,
+  PDFRawStream,
+  PDFRef,
+} from 'pdf-lib'
 
 // Chromium can map PingFang glyphs to Kangxi radicals and Latin ligatures.
 // Repair Unicode extraction only. Preserve the original font, outlines and positions.
@@ -125,6 +134,20 @@ export function improveSearch(file: PDFDocument) {
     // changes no painting or advance, and avoids warnings in Poppler readers.
     const glyphs = d.lookup(procs)
     if (glyphs instanceof PDFDict) {
+      // Chromium's Type 3 font box can exclude the origin for punctuation.
+      // The repaired empty glyph cache box must also fit within FontBBox.
+      const key = PDFName.of('FontBBox')
+      const bbox = d.lookup(key)
+      if (bbox instanceof PDFArray && bbox.size() === 4) {
+        const values = bbox.asArray()
+        if (values.every((n) => n instanceof PDFNumber)) {
+          const [x1, y1, x2, y2] = values.map((n) => n.asNumber())
+          d.set(
+            key,
+            ctx.obj([Math.min(x1, x2, 0), Math.min(y1, y2, 0), Math.max(x1, x2, 1), Math.max(y1, y2, 1)]),
+          )
+        }
+      }
       for (const [, id] of glyphs.entries()) {
         if (!(id instanceof PDFRef) || visited.has(id.toString())) continue
         visited.add(id.toString())

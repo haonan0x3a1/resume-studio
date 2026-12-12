@@ -1,19 +1,34 @@
 :root {
   --ui: -apple-system, BlinkMacSystemFont, 'PingFang SC', Arial, sans-serif;
-  --ink: #1f2b28;
-  --sub: #586761;
-  --muted: #7a8582;
-  --line: #e4e8e6;
-  --line2: #dbe1de;
-  --green: #107561;
-  --dark: #095f4e;
-  --mint: #dcefe8;
-  --mist: #eef7f4;
-  --red: #b5443f;
-  --float: 0 1px 4px #182b2214, 0 11px 32px #152c2724;
+  color-scheme: light dark;
+  --ink: light-dark(#1c2524, #f0f2f2);
+  --sub: light-dark(#485653, #cccfce);
+  --muted: light-dark(#626e6b, #b0b6b6);
+  --placeholder: light-dark(#7c8683, #969e9f);
+  --line: light-dark(#e3e7e6, #3b3e40);
+  --line2: light-dark(#d6dddb, #4b4f50);
+  --strong-line: light-dark(#c1cbc7, #616668);
+  --green: light-dark(#0b735f, #70d9bc);
+  --strong-accent: light-dark(#075b4b, #97eed4);
+  --mint: light-dark(#d9eee7, #214c41);
+  --mist: light-dark(#edf7f3, #233d36);
+  --red: light-dark(#b4423c, #ff968d);
+  --wash-red: light-dark(#fff1f0, #462c2d);
+  --surface: light-dark(#fff, #202123);
+  --sidebar: light-dark(#f4f6f5, #292a2c);
+  --raised: light-dark(#fff, #2c2d30);
+  --control: light-dark(#fff, #36383a);
+  --field: light-dark(#fff, #2b2d2f);
+  --quiet-bg: light-dark(#f6f8f7, #292b2d);
+  --hover: light-dark(#1f3e3010, #ffffff13);
+  --primary: light-dark(#0b7761, #68d8b6);
+  --on-primary: light-dark(#fff, #072f25);
+  --focus: light-dark(#168672, #70ddc0);
+  --shadow: light-dark(#13221c0c, #0003);
+  --float: 0 1px 4px var(--shadow), 0 11px 32px light-dark(#152c2724, #0006);
   font: 13px/1.45 var(--ui);
   color: var(--ink);
-  background: #fff;
+  background: var(--surface);
   font-synthesis: weight style;
   -webkit-font-smoothing: antialiased;
   user-select: none;
@@ -108,7 +123,7 @@ button {
 }
 button:focus-visible,
 .handle:focus-visible {
-  outline: 2px solid #47a38b;
+  outline: 2px solid var(--focus);
   outline-offset: 2px;
 }
 button:disabled {
@@ -127,13 +142,13 @@ svg.lucide {
   stroke-width: 1.8;
   display: block;
 }
-input:not([type='checkbox'], [type='range'], [type='color']),
+input:not([type='checkbox'], [type='radio'], [type='range'], [type='color']),
 textarea,
 .select select {
   width: 100%;
-  background: white;
+  background: var(--field);
   border: 1px solid var(--line2);
-  box-shadow: 0 1px 1.5px #23403404;
+  box-shadow: 0 1px 1.5px var(--shadow);
   border-radius: 7px;
   padding: 7px 10px;
   line-height: 1.45;
@@ -162,14 +177,14 @@ textarea {
 }
 input::placeholder,
 textarea::placeholder {
-  color: #a0a9a5;
+  color: var(--placeholder);
 }
 input:not([type]):focus,
 input[type='text']:focus,
 textarea:focus,
 .select select:focus-visible {
-  border-color: #67b4a0;
-  box-shadow: 0 0 0 3px #36856e15;
+  border-color: var(--focus);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--focus) 16%, transparent);
 }
 .drag {
   -webkit-app-region: drag;
@@ -185,7 +200,7 @@ textarea:focus,
   overflow: auto;
   overscroll-behavior: contain;
   scrollbar-width: thin;
-  scrollbar-color: #bbc4c099 transparent;
+  scrollbar-color: light-dark(#87938f62, #e2eeeb48) transparent;
   min-height: 0;
 }
 .row,
@@ -229,27 +244,27 @@ button.grow {
 .btn {
   padding: 0 13px;
   min-height: 34px;
-  background: white;
+  background: var(--control);
   border: 1px solid var(--line2);
-  box-shadow: 0 1px 2px #1a2f2608;
-  border-radius: 8px;
+  box-shadow: 0 1px 2px var(--shadow);
+  border-radius: 10px;
   font-weight: 500;
-  color: #34443f;
+  color: var(--ink);
 }
 .btn:hover {
-  background: #f5f7f6;
-  border-color: #cbd5d1;
+  background: light-dark(#f6f8f7, #414344);
+  border-color: var(--strong-line);
 }
 .btn.primary {
-  color: white;
-  background: var(--green);
-  border-color: #0b715e;
+  color: var(--on-primary);
+  background: var(--primary);
+  border-color: color-mix(in srgb, var(--primary) 95%, black);
   box-shadow:
     inset 0 1px 0 #ffffff1c,
     0 1px 2px #003c3010;
 }
 .btn.primary:hover {
-  background: var(--dark);
+  background: var(--strong-accent);
 }
 .btn.ghost {
   background: transparent;
@@ -259,7 +274,7 @@ button.grow {
 .btn.ghost:hover,
 .icon:hover,
 .inline-btn:hover {
-  background: #15372b0e;
+  background: var(--hover);
   color: var(--ink);
 }
 .btn.dashed {
@@ -270,8 +285,8 @@ button.grow {
 }
 .btn.danger {
   color: white;
-  border-color: var(--red);
-  background: var(--red);
+  border-color: transparent;
+  background: #b43b35;
 }
 .red {
   color: var(--red) !important;
@@ -304,7 +319,7 @@ button.grow {
   height: 14px;
 }
 .text-action:hover {
-  color: var(--dark);
+  color: var(--strong-accent);
   text-decoration: underline;
   text-underline-offset: 3px;
 }
@@ -316,23 +331,23 @@ button.grow {
 .segmented {
   display: flex;
   border-radius: 8px;
-  background: #edf0ef;
+  background: light-dark(#ebeeed, #36383a);
   padding: 3px;
   gap: 2px;
 }
 .segmented button {
   border-radius: 6px;
-  color: #60706a;
+  color: var(--sub);
   height: 27px;
   font-weight: 500;
   padding: 0 10px;
 }
 .segmented button.chosen {
-  background: white;
-  color: #19382f;
+  background: light-dark(white, #55595c);
+  color: var(--ink);
   box-shadow:
-    0 0 0 1px #192b2208,
-    0 1px 3px #153e2d17;
+    0 0 0 1px var(--shadow),
+    0 1px 3px light-dark(#153e2d17, #0003);
 }
 .segmented .icon {
   width: 32px;
@@ -344,16 +359,16 @@ button.grow {
   gap: 8px;
   height: 35px;
   border: 1px solid var(--line);
-  background: #fafbfb;
+  background: var(--quiet-bg);
   color: var(--muted);
   padding: 0 10px;
-  border-radius: 8px;
+  border-radius: 14px;
   min-width: 202px;
 }
 .search:focus-within {
-  background: white;
-  box-shadow: 0 0 0 3px #0f766114;
-  border-color: #81b3a7;
+  background: var(--field);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--focus) 15%, transparent);
+  border-color: var(--focus);
 }
 .search .icon {
   width: 20px;
@@ -369,11 +384,11 @@ button.grow {
 }
 .search kbd {
   font: 11px var(--ui);
-  color: #919c97;
+  color: var(--muted);
   border: 1px solid var(--line);
   padding: 1px 4px;
   border-radius: 4px;
-  background: white;
+  background: var(--control);
 }
 .select,
 .sort-pick {
@@ -403,13 +418,13 @@ button.grow {
 .switch {
   width: 32px;
   height: 19px;
-  background: #ced6d3;
+  background: light-dark(#c0c8c5, #64676b);
   padding: 2.5px;
   border-radius: 40px;
   justify-content: flex-start;
 }
 .switch.on {
-  background: var(--green);
+  background: light-dark(#0b7761, #189974);
 }
 .switch span {
   width: 14px;
@@ -449,7 +464,7 @@ button.grow {
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  color: var(--dark);
+  color: var(--strong-accent);
   background: var(--mist);
   padding: 4px 8px;
   border-radius: 6px;
@@ -462,7 +477,7 @@ button.grow {
   -webkit-app-region: no-drag;
 }
 .pop {
-  background: white;
+  background: var(--raised);
   box-shadow: var(--float);
   border: 1px solid var(--line);
   position: absolute;
@@ -490,7 +505,7 @@ button.grow {
   background: var(--mist);
 }
 .pop button.red:hover {
-  background: #fff2f2;
+  background: var(--wash-red);
 }
 dialog {
   width: 540px;
@@ -500,14 +515,15 @@ dialog {
   padding: 0;
   overflow: visible;
   border: none;
-  border-radius: 17px;
-  background: white;
+  border-radius: 21px;
+  background: var(--raised);
   box-shadow:
-    0 28px 100px #0c221b38,
-    0 6px 20px #0c221b18;
+    0 0 0 1px light-dark(#0000000d, #ffffff21),
+    0 28px 100px light-dark(#0c221b38, #0007),
+    0 6px 20px light-dark(#0c221b18, #0004);
 }
 dialog::backdrop {
-  background: #102c243e;
+  background: light-dark(#102c243e, #090b0d75);
   backdrop-filter: blur(3px);
 }
 dialog.small {
@@ -574,7 +590,8 @@ dialog footer .btn {
   overflow-wrap: anywhere;
   padding: 8px 8px 8px 15px;
   color: white;
-  background: #153f35f5;
+  background: light-dark(#153f35f5, #31584ffb);
+  border: 1px solid #ffffff1c;
   border-radius: 10px;
   box-shadow: var(--float);
 }
@@ -601,7 +618,7 @@ dialog footer .btn {
   opacity: 0;
   animation: spin 1s 0.4s linear infinite;
   color: var(--green);
-  background: white;
+  background: var(--raised);
   width: 40px;
   height: 40px;
   padding: 9px;
@@ -661,4 +678,54 @@ dialog footer .btn {
 }
 .empty h3 {
   font-size: 16px;
+}
+
+:root[data-appearance='light'] {
+  color-scheme: light;
+}
+:root[data-appearance='dark'] {
+  color-scheme: dark;
+}
+/* Let macOS composite the sidebar material only under navigation and toolbar chrome. */
+@media screen {
+  :root[data-vibrancy] {
+    background: transparent;
+  }
+  :root[data-vibrancy] :is(.sidebar, .outline) {
+    background: light-dark(rgb(244 247 246 / 76%), rgb(36 38 40 / 74%));
+  }
+  :root[data-vibrancy] .editor-bar {
+    background: light-dark(rgb(255 255 255 / 84%), rgb(32 33 35 / 80%));
+  }
+  :root[data-contrast] {
+    --ink: light-dark(#101111, #fff);
+    --sub: var(--ink);
+    --muted: light-dark(#36423f, #e8eeee);
+    --line: light-dark(#868f8d, #909899);
+    --line2: var(--line);
+    --strong-line: var(--ink);
+  }
+  :root[data-contrast] :is(.nav-item.current, .outline-row.selected, .segmented button.chosen) {
+    box-shadow: inset 0 0 0 1px currentColor;
+  }
+}
+@media (prefers-reduced-transparency: reduce) {
+  :root[data-vibrancy] :is(.sidebar, .outline, .editor-bar) {
+    background: var(--sidebar);
+  }
+  dialog::backdrop {
+    backdrop-filter: none;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    transition: none !important;
+    scroll-behavior: auto !important;
+    animation: none !important;
+  }
+  .busy svg {
+    opacity: 1;
+  }
 }

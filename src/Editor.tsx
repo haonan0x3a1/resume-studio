@@ -3,11 +3,15 @@ import {
   ArrowLeft,
   Check,
   ChevronDown,
+  ChevronLeft,
+  ChevronRight,
   CloudOff,
   Download,
   Eye,
   FileClock,
   Focus,
+  Settings as SettingsIcon,
+  Maximize,
   History,
   Minus,
   MoreHorizontal,
@@ -39,6 +43,7 @@ import { Pages } from './Paper'
 import { FormatBar } from './Rich'
 import type { Command } from './api'
 
+type Scale = number | 'width' | 'page'
 type Overlay = 'section' | 'templates' | 'library' | 'versions' | 'more' | 'zoom' | ''
 export function Editor({ resume: r }: { resume: Resume }) {
   const app = useStudio()
@@ -48,8 +53,10 @@ export function Editor({ resume: r }: { resume: Resume }) {
   const [left, setLeft] = useState(true),
     [right, setRight] = useState(true)
   const [overlay, show] = useState<Overlay>('')
-  const [width, setWidth] = useState(780)
-  const [scale, setScale] = useState(0)
+  const [{ width, height }, setCanvasSize] = useState({ width: 780, height: 780 })
+  const [editingScale, setEditingScale] = useState<Scale>('width')
+  const [previewScale, setPreviewScale] = useState<Scale>('page')
+  const scale = preview ? previewScale : editingScale
   const [layout, setLayout] = useState<Sheets>({
     count: 1,
     main: [],
@@ -69,7 +76,12 @@ export function Editor({ resume: r }: { resume: Resume }) {
   })
   const current = useRef(r.doc)
   current.current = r.doc
-  const zoom = scale || Math.max(0.32, Math.min(1, (width - 52) / (210 * px)))
+  const fitWidth = Math.max(0.3, Math.min(1, (width - 52) / (210 * px)))
+  const fitPage = Math.min(fitWidth, Math.max(1, height - 72) / (layout.height * px))
+  const zoom = scale === 'page' ? fitPage : scale === 'width' ? fitWidth : scale
+  const previousZoom = useRef(zoom)
+  const previousScale = useRef(scale)
+  const anchor = useRef({ index: 0, offset: 0 })
   const doc = r.doc
   const photo = doc.profile.photo ? app.photos[doc.profile.photo] : undefined
   const blocked = layout.overflow || (doc.style.mode === 'single' && layout.count > 1)
@@ -171,7 +183,7 @@ export function Editor({ resume: r }: { resume: Resume }) {
   }
   useLayoutEffect(() => {
     const target = scroller.current!
-    const measure = () => setWidth(target.clientWidth)
+    const measure = () => setCanvasSize({ width: target.clientWidth, height: target.clientHeight })
     measure()
     const ro = new ResizeObserver(measure)
     ro.observe(target)
@@ -180,12 +192,36 @@ export function Editor({ resume: r }: { resume: Resume }) {
   function pageNumber() {
     const canvas = scroller.current
     if (!canvas) return
-    const pages = Array.from(canvas.querySelectorAll('.scaled-sheet'))
+    const pages = Array.from(canvas.querySelectorAll<HTMLElement>('.scaled-sheet'))
     const y = canvas.getBoundingClientRect().top + canvas.clientHeight * 0.45
     const hit = pages.findIndex((p) => p.getBoundingClientRect().bottom >= y)
-    setNow(hit < 0 ? pages.length : hit + 1)
+    const index = hit < 0 ? pages.length - 1 : hit
+    const page = pages[index]
+    if (!page) return
+    anchor.current = { index, offset: (canvas.scrollTop - page.offsetTop) / Math.max(1, page.offsetHeight) }
+    setNow(index + 1)
   }
-  useLayoutEffect(pageNumber, [zoom, layout])
+  function goToPage(number: number) {
+    const canvas = scroller.current!
+    const page = canvas.querySelectorAll<HTMLElement>('.scaled-sheet')[number - 1]
+    if (!page) return
+    canvas.scrollTop = page.offsetTop
+    pageNumber()
+  }
+  useLayoutEffect(() => {
+    const canvas = scroller.current!
+    const page = canvas.querySelectorAll<HTMLElement>('.scaled-sheet')[anchor.current.index]
+    if (page && (zoom !== previousZoom.current || scale !== previousScale.current)) {
+      // Stay on the same page when entering preview or changing the panel layout.
+      const origin = page.offsetTop
+      canvas.scrollTop =
+        scale === 'page' ? origin : Math.max(0, origin + anchor.current.offset * page.offsetHeight)
+      canvas.scrollLeft = Math.max(0, (canvas.scrollWidth - canvas.clientWidth) / 2)
+    }
+    previousScale.current = scale
+    previousZoom.current = zoom
+    pageNumber()
+  }, [zoom, layout, scale])
   function optimize(target = 1) {
     if (!doc.profile.name.trim() && !doc.sections.some((s) => s.items.length))
       return app.notify('先添加简历内容')
@@ -260,9 +296,14 @@ export function Editor({ resume: r }: { resume: Resume }) {
       }
     })
   }
-  function changeScale(n: number) {
-    setScale(n ? Math.max(0.3, Math.min(2, Math.round(n * 100) / 100)) : 0)
+  function changeScale(n: Scale) {
+    const setScale = preview ? setPreviewScale : setEditingScale
+    setScale(typeof n === 'number' ? Math.max(0.3, Math.min(2, Math.round(n * 100) / 100)) : n)
     show('')
+  }
+  function togglePreview() {
+    show('')
+    setPreview((v) => !v)
   }
   useEffect(() =>
     window.studio.onCommand((cmd: Command) => {
@@ -273,7 +314,12 @@ export function Editor({ resume: r }: { resume: Resume }) {
       } else if (!document.querySelector('dialog[open]')) {
         if (cmd === 'export') print()
         if (cmd === 'version') void version()
-        if (cmd === 'preview') setPreview((v) => !v)
+        if (cmd === 'settings') show('')
+        if (cmd === 'preview') togglePreview()
+        if (cmd === 'fitWidth') changeScale('width')
+        if (cmd === 'fitPage') changeScale('page')
+        if (cmd === 'toggleOutline' && !preview) setLeft((v) => !v)
+        if (cmd === 'toggleInspector' && !preview) setRight((v) => !v)
       }
     }),
   )
@@ -282,11 +328,19 @@ export function Editor({ resume: r }: { resume: Resume }) {
       if (document.querySelector('dialog[open]')) return
       if (e.key === 'Escape') {
         show('')
-        if (preview) setPreview(false)
+        if (preview && !overlay) setPreview(false)
       }
-      if (e.metaKey && ['0', '+', '-', '='].includes(e.key)) {
+      if (
+        preview &&
+        layout.count > 1 &&
+        ['ArrowLeft', 'ArrowRight', 'PageUp', 'PageDown'].includes(e.key)
+      ) {
         e.preventDefault()
-        changeScale(e.key === '0' ? 0 : zoom + (e.key === '-' ? -0.1 : 0.1))
+        goToPage(now + (['ArrowLeft', 'PageUp'].includes(e.key) ? -1 : 1))
+      }
+      if (e.metaKey && ['+', '-', '='].includes(e.key)) {
+        e.preventDefault()
+        changeScale(zoom + (e.key === '-' ? -0.1 : 0.1))
       }
     }
     document.addEventListener('keydown', key)
@@ -304,38 +358,45 @@ export function Editor({ resume: r }: { resume: Resume }) {
           <button className="title-btn" title="重命名简历" onClick={() => app.rename(r)}>
             {r.title}
           </button>
-          <span className={'saved ' + (app.saveState === '保存失败' ? 'bad' : '')}>
+          <span role="status" className={'saved ' + (app.saveState === '保存失败' ? 'bad' : '')}>
             {app.saveState === '保存失败' ? <CloudOff /> : <Check />}
             {app.saveState}
           </span>
         </div>
         <div className="row edit-buttons">
           {!preview && (
-            <>
+            <div className="control-group row tight">
               <Icon title="撤销" disabled={!stack.current.undo.length} onClick={() => undo()}>
                 <Undo2 />
               </Icon>
               <Icon title="重做" disabled={!stack.current.redo.length} onClick={() => undo(true)}>
                 <Redo2 />
               </Icon>
-              <span className="divide" />
-            </>
+            </div>
           )}
-          <div className="zoom-controls row tight">
+          <div className="zoom-controls control-group row tight">
             <Icon title="缩小" onClick={() => changeScale(zoom - 0.1)} disabled={zoom <= 0.3}>
               <Minus />
             </Icon>
-            <button className="zoom-val" title="缩放比例" onClick={() => show('zoom')}>
+            <button
+              className="zoom-val"
+              title="缩放比例"
+              aria-label="缩放比例"
+              aria-expanded={overlay === 'zoom'}
+              onClick={() => show('zoom')}
+            >
               {Math.round(zoom * 100)}% <ChevronDown />
             </button>
             <Icon title="放大" onClick={() => changeScale(zoom + 0.1)} disabled={zoom >= 2}>
               <Plus />
             </Icon>
             {overlay === 'zoom' && (
-              <div className="pop">
-                {[0, 0.5, 0.75, 1, 1.25, 1.5, 2].map((z) => (
-                  <button key={z} onClick={() => changeScale(z)}>
-                    {z ? Math.round(z * 100) + '%' : '适应宽度'}
+              <div className="pop zoom-menu">
+                {(['width', 'page', 0.5, 0.75, 1, 1.25, 1.5, 2] as const).map((z) => (
+                  <button key={z} aria-pressed={scale === z} onClick={() => changeScale(z)}>
+                    <span>{scale === z && <Check />}</span>
+                    {z === 'width' ? '适应宽度' : z === 'page' ? '适应整页' : Math.round(z * 100) + '%'}
+                    {typeof z === 'string' && <kbd aria-hidden="true">{z === 'width' ? '⌘0' : '⌘9'}</kbd>}
                   </button>
                 ))}
               </div>
@@ -346,17 +407,11 @@ export function Editor({ resume: r }: { resume: Resume }) {
           <Icon title="历史版本" onClick={() => show('versions')}>
             <History />
           </Icon>
-          <button className="btn ghost save-version" onClick={version}>
+          <button className="btn ghost save-version" title="保存版本 (⇧⌘S)" onClick={version}>
             <FileClock />
             保存版本
           </button>
-          <button
-            className="btn"
-            onClick={() => {
-              setPreview(!preview)
-              setScale(0)
-            }}
-          >
+          <button className="btn" onClick={togglePreview}>
             {preview ? (
               <>
                 <X />
@@ -397,10 +452,10 @@ export function Editor({ resume: r }: { resume: Resume }) {
                 <button
                   onClick={() => {
                     show('')
-                    app.home('settings')
+                    app.settings()
                   }}
                 >
-                  <Focus />
+                  <SettingsIcon />
                   备份与设置
                 </button>
               </div>
@@ -451,15 +506,30 @@ export function Editor({ resume: r }: { resume: Resume }) {
       </div>
       <footer className="editor-status">
         {!preview && (
-          <Icon title="切换简历结构" className={left ? 'on' : ''} onClick={() => setLeft(!left)}>
+          <Icon
+            title="切换简历结构"
+            aria-pressed={left}
+            className={left ? 'on' : ''}
+            onClick={() => setLeft(!left)}
+          >
             <PanelLeft />
           </Icon>
         )}
-        <span>
+        {layout.count > 1 && (
+          <Icon title="上一页" disabled={now <= 1} onClick={() => goToPage(now - 1)}>
+            <ChevronLeft />
+          </Icon>
+        )}
+        <span className="paper-status" aria-live="polite">
           {doc.style.mode === 'long'
             ? '长单页 · 210 × ' + layout.height + ' mm'
             : 'A4 · 第 ' + Math.min(now, layout.count) + ' / ' + layout.count + ' 页'}
         </span>
+        {layout.count > 1 && (
+          <Icon title="下一页" disabled={now >= layout.count} onClick={() => goToPage(now + 1)}>
+            <ChevronRight />
+          </Icon>
+        )}
         <div className="spacer" />
         {blocked ? (
           <div className="row warn">
@@ -477,12 +547,29 @@ export function Editor({ resume: r }: { resume: Resume }) {
           <span>{preview ? '打印预览' : '点击纸面编辑文字 · 选中描述文字设置格式'}</span>
         )}
         <div className="spacer" />
-        <button className="inline-btn" onClick={() => changeScale(0)}>
-          <Focus />
-          适应宽度
+        <button
+          className="inline-btn"
+          title="适应宽度 (⌘0)"
+          aria-pressed={scale === 'width'}
+          onClick={() => changeScale('width')}
+        >
+          <Focus /> 适应宽度
+        </button>
+        <button
+          className="inline-btn"
+          title="适应整页 (⌘9)"
+          aria-pressed={scale === 'page'}
+          onClick={() => changeScale('page')}
+        >
+          <Maximize /> 适应整页
         </button>
         {!preview && (
-          <Icon title="切换属性面板" className={right ? 'on' : ''} onClick={() => setRight(!right)}>
+          <Icon
+            title="切换属性面板"
+            aria-pressed={right}
+            className={right ? 'on' : ''}
+            onClick={() => setRight(!right)}
+          >
             <PanelRight />
           </Icon>
         )}

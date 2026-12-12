@@ -1,9 +1,9 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { AlertCircle, Check, LoaderCircle, X } from 'lucide-react'
 import { StudioContext, type Tab, type Workspace } from './context'
-import { Prompt, Mark, Icon, type PromptData } from './ui'
+import { Modal, Prompt, Mark, Icon, type PromptData } from './ui'
 import { Editor } from './Editor'
-import { Home } from './Home'
+import { Home, Settings } from './Home'
 import { NewResume, ExperienceDialog, VersionDialog } from './Collections'
 import {
   makeResume,
@@ -14,7 +14,7 @@ import {
   type Style,
   type Version,
 } from './model'
-import type { Initial } from './api'
+import type { Appearance, AppearanceMode, Initial } from './api'
 
 function errorText(e: unknown) {
   const text = e instanceof Error ? e.message : String(e)
@@ -61,6 +61,7 @@ export function App() {
   const [exp, setExp] = useState<{ entry?: Experience }>()
   const [version, inspect] = useState<Version>()
   const [dialog, setDialog] = useState<PromptData>()
+  const [settingsOpen, setSettingsOpen] = useState(false)
   const [busy, setBusy] = useState(false)
   const working = useRef(false)
   const latest = useRef<DB | null>(null)
@@ -87,12 +88,36 @@ export function App() {
     }
   }
   function home(page: Tab = 'all') {
+    setSettingsOpen(false)
     setID('')
     setTab(page)
     inspect(undefined)
     setCreate(undefined)
     setExp(undefined)
   }
+  function settings() {
+    if (active) setSettingsOpen(true)
+    else home('settings')
+  }
+  function syncAppearance(appearance: Appearance) {
+    init((prev) => prev && { ...prev, appearance })
+  }
+  async function setAppearance(mode: AppearanceMode) {
+    try {
+      await window.studio.setAppearance(mode)
+    } catch (e) {
+      notify('外观未保存。' + errorText(e), true)
+    }
+  }
+  useLayoutEffect(() => {
+    if (!initial) return
+    const { effective, contrast, vibrancy } = initial.appearance
+    const root = document.documentElement
+    root.dataset.appearance = effective
+    root.toggleAttribute('data-contrast', contrast)
+    root.toggleAttribute('data-vibrancy', vibrancy)
+  }, [initial?.appearance])
+  useEffect(() => window.studio.onAppearance(syncAppearance), [])
   function load(s: Initial) {
     clearTimeout(timer.current)
     latest.current = written.current = s.db
@@ -151,6 +176,7 @@ export function App() {
     timer.current = window.setTimeout(() => save().catch((e) => notify(errorText(e), true)), 260)
   }
   function open(r: Resume) {
+    setSettingsOpen(false)
     setID(r.id)
     inspect(undefined)
     reset((n) => n + 1)
@@ -176,9 +202,9 @@ export function App() {
   function addPhotos(p: Record<string, string>) {
     init((prev) => prev && { ...prev, photos: { ...prev.photos, ...p } })
   }
-  function importOne() {
+  function importOne(file?: File) {
     void run(async () => {
-      const result = await window.studio.importResume()
+      const result = await window.studio.importResume(file)
       if (!result) return
       addPhotos(result.photos)
       add({ ...result.resume, title: nextName(latest.current!.resumes, result.resume.title) })
@@ -194,7 +220,8 @@ export function App() {
         return
       }
       if (c === 'new') setCreate({})
-      if (c === 'home' || c === 'settings') home(c === 'settings' ? 'settings' : 'all')
+      if (c === 'home') home()
+      if (c === 'settings') settings()
       if (c === 'save')
         void run(async () => {
           await save()
@@ -219,6 +246,9 @@ export function App() {
     )
   const ctx: Workspace = {
     db,
+    appearance: initial.appearance,
+    setAppearance,
+    settings,
     active,
     photos: initial.photos,
     folder: initial.folder,
@@ -233,7 +263,8 @@ export function App() {
     saveState: state,
     newDoc: (style) => setCreate({ style }),
     create: (title, d) => add(makeResume(title, d)),
-    importOne,
+    importOne: () => importOne(),
+    dropFile: importOne,
     editExperience: (entry) => setExp({ entry }),
     inspect,
     change,
@@ -259,6 +290,15 @@ export function App() {
         }
       }),
   }
+  const notification = toast && (
+    <div className={'toast ' + (toast.error ? 'error' : '')} role="status">
+      {toast.error ? <AlertCircle /> : <Check />}
+      <span>{toast.msg}</span>
+      <Icon title="关闭提示" onClick={() => showToast(undefined)}>
+        <X />
+      </Icon>
+    </div>
+  )
   return (
     <StudioContext.Provider value={ctx}>
       {active ? <Editor resume={active} key={key} /> : <Home tab={tab} />}
@@ -266,14 +306,15 @@ export function App() {
       {exp && <ExperienceDialog initial={exp.entry} close={() => setExp(undefined)} />}
       {version && <VersionDialog v={version} close={() => inspect(undefined)} />}
       {dialog && <Prompt {...dialog} />}
-      {toast && (
-        <div className={'toast ' + (toast.error ? 'error' : '')} role="status">
-          {toast.error ? <AlertCircle /> : <Check />}
-          <span>{toast.msg}</span>
-          <Icon title="关闭提示" onClick={() => showToast(undefined)}>
-            <X />
-          </Icon>
-        </div>
+      {settingsOpen ? (
+        <Modal title="设置" close={() => setSettingsOpen(false)} wide>
+          <div className="scroller">
+            <Settings />
+          </div>
+          {notification}
+        </Modal>
+      ) : (
+        notification
       )}
       {busy && (
         <div className="busy">

@@ -1,5 +1,6 @@
 /* The measuring, editing, preview and print trees share physical units. */
 .sheet {
+  color-scheme: only light;
   --quiet: color-mix(in srgb, var(--paper-text) 78%, white);
   position: relative;
   width: 210mm;
@@ -277,7 +278,7 @@
   position: absolute;
   bottom: -22px;
   right: 0;
-  color: var(--muted);
+  color: #5f6c68;
   font-size: 11px;
   font-variant-numeric: tabular-nums;
 }
@@ -318,6 +319,7 @@
   font: 14px var(--ui);
 }
 .thumb {
+  color-scheme: only light;
   aspect-ratio: 210/297;
   position: relative;
   overflow: hidden;
@@ -356,6 +358,9 @@
   width: 200px;
 }
 @media print {
+  :root {
+    color-scheme: only light !important;
+  }
   :root,
   html,
   body,

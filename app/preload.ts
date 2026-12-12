@@ -1,8 +1,14 @@
-import { contextBridge, ipcRenderer } from 'electron'
-import type { Command, Studio } from '../src/api'
+import { contextBridge, ipcRenderer, webUtils } from 'electron'
+import type { Command, Studio, Appearance } from '../src/api'
 const call = (type: string, ...params: unknown[]) => ipcRenderer.invoke(type, ...params)
 const studio: Studio = {
   init: () => call('init'),
+  setAppearance: (mode) => call('appearance', mode),
+  onAppearance: (fn) => {
+    const listener = (_: unknown, state: Appearance) => fn(state)
+    ipcRenderer.on('appearance', listener)
+    return () => ipcRenderer.off('appearance', listener)
+  },
   save: (data) => call('save', data),
   saveNow: (data) => ipcRenderer.sendSync('saveNow', data),
   onCommand: (fn) => {
@@ -10,7 +16,8 @@ const studio: Studio = {
     ipcRenderer.on('command', listener)
     return () => ipcRenderer.off('command', listener)
   },
-  importResume: () => call('importResume'),
+  importResume: (file) =>
+    file ? call('importResume', webUtils.getPathForFile(file)) : call('importResume'),
   document: (r) => call('document', r),
   photo: () => call('photo'),
   backup: () => call('backup'),

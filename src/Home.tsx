@@ -37,6 +37,7 @@ import { sample } from './sample'
 import { Library, Templates, Versions } from './Collections'
 import { dateTime, Empty, Icon, Mark, Switch, type IconType } from './ui'
 import { Thumbnail } from './Paper'
+import { appearanceOptions, type AppearanceMode } from './api'
 
 const tabs: Record<Tab, [string, IconType]> = {
   all: ['我的简历', FileText],
@@ -56,6 +57,7 @@ function Navigation({ tab }: { tab: Tab }) {
     return (
       <button
         key={key}
+        aria-current={tab === key ? 'page' : undefined}
         className={'nav-item ' + (tab === key ? 'current' : '')}
         onClick={() => app.home(key)}
       >
@@ -225,7 +227,7 @@ function Welcome() {
               <Plus />
               新建简历
             </button>
-            <button className="btn" onClick={app.importOne}>
+            <button className="btn" title="选择文件，或从访达拖入简历" onClick={app.importOne}>
               <ArrowUpFromLine />
               导入简历
             </button>
@@ -283,6 +285,7 @@ function Files({ tab }: { tab: Tab }) {
           <Search />
           <input
             className="resume-search"
+            aria-label="搜索简历"
             placeholder="搜索简历"
             value={q}
             onChange={(e) => query(e.target.value)}
@@ -304,10 +307,20 @@ function Files({ tab }: { tab: Tab }) {
             <ChevronDown />
           </span>
           <div className="segmented">
-            <Icon title="网格视图" className={grid ? 'chosen' : ''} onClick={() => view('grid')}>
+            <Icon
+              title="网格视图"
+              aria-pressed={grid}
+              className={grid ? 'chosen' : ''}
+              onClick={() => view('grid')}
+            >
               <LayoutGrid />
             </Icon>
-            <Icon title="列表视图" className={!grid ? 'chosen' : ''} onClick={() => view('list')}>
+            <Icon
+              title="列表视图"
+              aria-pressed={!grid}
+              className={!grid ? 'chosen' : ''}
+              onClick={() => view('list')}
+            >
               <List />
             </Icon>
           </div>
@@ -405,7 +418,57 @@ function Files({ tab }: { tab: Tab }) {
     </>
   )
 }
-function Settings() {
+function MiniWindow({ dark = false }: { dark?: boolean }) {
+  return (
+    <span className={'mini-window' + (dark ? ' night' : '')} aria-hidden="true">
+      <span className="mini-frame">
+        <span className="mini-nav">
+          <i />
+          <i />
+          <i />
+        </span>
+        <span className="mini-desk">
+          <i />
+        </span>
+      </span>
+    </span>
+  )
+}
+function AppearancePicker() {
+  const { appearance, setAppearance } = useStudio()
+  return (
+    <section className="appearance" aria-labelledby="appearance-title">
+      <div className="spread">
+        <h3 id="appearance-title">外观</h3>
+        <span className="helper" role="status">
+          {appearance.mode === 'system' ? '跟随系统 · ' : ''}当前为{appearanceOptions[appearance.effective]}
+        </span>
+      </div>
+      <div className="settings-block">
+        <div className="appearance-options" role="radiogroup" aria-label="外观">
+          {(Object.keys(appearanceOptions) as AppearanceMode[]).map((mode) => (
+            <label key={mode} className={'look ' + mode}>
+              <input
+                type="radio"
+                name="appearance"
+                value={mode}
+                checked={appearance.mode === mode}
+                onChange={() => void setAppearance(mode)}
+              />
+              <span className="look-sample">
+                {mode !== 'dark' && <MiniWindow />}
+                {mode !== 'light' && <MiniWindow dark />}
+              </span>
+              <span className="look-name">{appearanceOptions[mode]}</span>
+            </label>
+          ))}
+        </div>
+        <p className="helper">仅调整应用界面，简历和导出的 PDF 始终保持白色纸面。</p>
+      </div>
+    </section>
+  )
+}
+export function Settings() {
   const app = useStudio()
   function line(symbol: IconType, title: string, text: string, children: ReactNode) {
     const Symbol = symbol
@@ -424,6 +487,7 @@ function Settings() {
   }
   return (
     <div className="settings">
+      <AppearancePicker />
       <h3>资料库</h3>
       <div className="settings-block">
         {line(
@@ -484,7 +548,7 @@ function Settings() {
           FilePlus2,
           '导入单份简历',
           '支持可编辑的 .resume 文件或旧项目的 resume.json。导入会创建新文档。',
-          <button className="btn" onClick={app.importOne}>
+          <button className="btn" title="选择文件，或从访达拖入简历" onClick={app.importOne}>
             导入简历
           </button>,
         )}
@@ -506,8 +570,42 @@ function Settings() {
 }
 export function Home({ tab }: { tab: Tab }) {
   const app = useStudio()
+  const [dragging, setDragging] = useState(false)
   return (
-    <div className="workspace">
+    <div
+      className="workspace"
+      onDragOver={(e) => {
+        if (!e.dataTransfer.types.includes('Files') || document.querySelector('dialog[open]')) return
+        e.preventDefault()
+        e.dataTransfer.dropEffect = 'copy'
+        setDragging(true)
+      }}
+      onDragLeave={(e) => {
+        if (!(e.relatedTarget instanceof Node) || !e.currentTarget.contains(e.relatedTarget))
+          setDragging(false)
+      }}
+      onDrop={(e) => {
+        e.preventDefault()
+        setDragging(false)
+        if (!e.dataTransfer.types.includes('Files') || document.querySelector('dialog[open]')) return
+        const files = e.dataTransfer.files
+        if (files.length !== 1) return app.notify('请一次拖入一份简历。', true)
+        if (/\.resumebackup$/i.test(files[0].name))
+          return app.notify('完整备份请在「设置 → 从备份恢复」中打开。')
+        if (!/\.(resume|json)$/i.test(files[0].name))
+          return app.notify('仅支持 .resume 或旧版 resume.json。', true)
+        app.dropFile(files[0])
+      }}
+    >
+      {dragging && (
+        <div className="drop-curtain">
+          <div>
+            <ArrowDownToLine />
+            <h2>松开以导入简历</h2>
+            <p>支持 .resume 或旧版 resume.json，将创建独立副本。</p>
+          </div>
+        </div>
+      )}
       <Navigation tab={tab} />
       <main className="home-body">
         <div className="window-strip drag" />
@@ -517,7 +615,7 @@ export function Home({ tab }: { tab: Tab }) {
               <h1>{tabs[tab][0]}</h1>
               {tab === 'all' && app.db.resumes.length > 0 && (
                 <div className="row">
-                  <button className="btn" onClick={app.importOne}>
+                  <button className="btn" title="选择文件，或从访达拖入简历" onClick={app.importOne}>
                     <ArrowUpFromLine />
                     导入简历
                   </button>

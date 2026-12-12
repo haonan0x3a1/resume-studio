@@ -1,5 +1,6 @@
 import { createContext, useContext } from 'react'
 import type { DB, Doc, Resume, Style, Experience, Version } from './model'
+import type { Appearance, AppearanceMode } from './api'
 import type { PromptData } from './ui'
 export type Tab =
   | 'all'
@@ -11,6 +12,9 @@ export type Tab =
   | 'history'
   | 'settings'
 export type Workspace = {
+  appearance: Appearance
+  setAppearance: (mode: AppearanceMode) => Promise<void>
+  settings: () => void
   db: DB
   photos: Record<string, string>
   folder: string
@@ -28,6 +32,7 @@ export type Workspace = {
   newDoc: (style?: Style) => void
   create: (title: string, doc: Doc) => void
   importOne: () => void
+  dropFile: (file: File) => void
   editExperience: (x?: Experience) => void
   inspect: (v: Version) => void
   rename: (r: Resume) => void
