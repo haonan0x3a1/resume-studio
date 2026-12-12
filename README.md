@@ -2,7 +2,7 @@
 
 一款面向 macOS 的离线简历编辑器。把经历存入本机资料库，按岗位组合不同简历，投递时留存当时的 PDF。
 
-**[下载 Mac 版](https://github.com/haonan0x3a1/resume-studio/releases/latest)** · [更新记录](docs/releases/1.1.0.md) · [开发说明](docs/development.md) · [MIT 许可证](LICENSE)
+**[下载 Mac 版](https://github.com/haonan0x3a1/resume-studio/releases/latest)** · [更新记录](docs/releases/1.1.1.md) · [开发说明](docs/development.md) · [MIT 许可证](LICENSE)
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/editor-dark.png">
@@ -20,6 +20,8 @@
 ## 使用
 
 安装后可离线使用，无需账号、Node.js 或终端。
+
+点击红色关闭按钮或按 **⌘W**，应用会保存修改并留在 Dock 中。点击 Dock 图标即可继续编辑，滚动位置、缩放和撤销记录都会保留。按 **⌘Q** 完全退出并释放内存。
 
 - 初次使用可以新建空白简历、选用虚构示例，或者从访达把一份 `.resume` 或旧版 `resume.json` 拖入简历库。导入会创建独立副本。旧版 JSON 中的照片路径不会自动读取，请在导入时另选照片。
 - 点击纸面编辑文字，在右侧补充链接、照片和经历要点。拖动左侧手柄调整栏目或条目顺序，隐藏的条目不会出现在 PDF 上。
@@ -56,6 +58,7 @@ PDF 的纸张宽度固定为 210 mm。长单页高度根据内容计算。更换
 | 按键 | 操作 |
 | --- | --- |
 | ⌘N / ⌘O | 新建 / 导入 |
+| ⌘W / ⌘Q | 关闭窗口，保留编辑现场 / 退出应用 |
 | ⌘S / ⇧⌘S | 保存 / 保存命名版本 |
 | ⌘Z / ⇧⌘Z | 撤销 / 重做 |
 | ⌘P / ⇧⌘P | 导出 PDF / 预览 |

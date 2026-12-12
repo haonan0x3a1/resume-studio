@@ -38,6 +38,7 @@ export type Studio = {
   onAppearance: (callback: (state: Appearance) => void) => () => void
   save: (db: DB) => Promise<string>
   saveNow: (db: DB) => string
+  onBeforeHide: (save: () => Promise<boolean>) => () => void
   onCommand: (callback: (cmd: Command) => void) => () => void
   importResume: (droppedFile?: File) => Promise<{ resume: Resume; photos: Record<string, string> } | null>
   document: (r: Resume) => Promise<boolean>

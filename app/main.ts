@@ -35,6 +35,9 @@ const home = join(app.getPath('appData'), app.isPackaged ? name : name + ' Dev')
 if (!app.isPackaged && process.env.STUDIO_TEST_HOME) app.setPath('userData', process.env.STUDIO_TEST_HOME)
 else app.setPath('userData', home)
 let win: BrowserWindow | null = null
+let quitting = false
+// A Dock click or a later close invalidates any outstanding save acknowledgement.
+let hideRequest = 0
 let vault: Vault
 const userDir = app.getPath('userData')
 const modes = Object.keys(appearanceOptions) as AppearanceMode[]
@@ -205,6 +208,16 @@ function setupIPC() {
     }
     return state(db)
   })
+  ipcMain.on('hideSavedWindow', (event, request: unknown) => {
+    if (!valid(event) || !win || quitting || request !== hideRequest) return
+    const view = win
+    if (view.isFullScreen()) {
+      view.once('leave-full-screen', () => {
+        if (!quitting && request === hideRequest && !view.isDestroyed()) view.hide()
+      })
+      view.setFullScreen(false)
+    } else view.hide()
+  })
   handle('appearance', setAppearance)
   handle('save', save)
   ipcMain.on('saveNow', (event, db) => {
@@ -298,14 +311,23 @@ function setupIPC() {
     return true
   })
 }
+function showWindow(command?: Command) {
+  if (quitting || !app.isReady()) return
+  hideRequest++
+  if (!win || win.isDestroyed()) {
+    createWindow(command)
+    return
+  }
+  if (win.isMinimized()) win.restore()
+  if (!win.isVisible()) win.show()
+  win.focus()
+  if (command) win.webContents.send('command', command)
+}
 function createMenu() {
   const action = (label: string, accelerator: string, c: Command): MenuItem => ({
     label,
     accelerator,
-    click: () => {
-      if (!win) createWindow()
-      else win.webContents.send('command', c)
-    },
+    click: () => showWindow(c),
   })
   const edit = (label: string, role: MenuItem['role']): MenuItem => ({ label, role })
   Menu.setApplicationMenu(
@@ -369,7 +391,7 @@ function createMenu() {
     ]),
   )
 }
-function createWindow() {
+function createWindow(command?: Command) {
   const bounds = readBounds(userDir)
   const display = bounds ? screen.getDisplayMatching(bounds) : screen.getPrimaryDisplay()
   const state = appearance()
@@ -397,27 +419,43 @@ function createWindow() {
   view.webContents.setWindowOpenHandler(() => ({ action: 'deny' }))
   view.webContents.on('will-navigate', (e) => e.preventDefault())
   view.webContents.on('will-redirect', (e) => e.preventDefault())
-  view.once('ready-to-show', () => view.show())
-  view.on('close', () => {
+  view.once('ready-to-show', () => {
+    if (quitting) return
+    view.show()
+    if (command) view.webContents.send('command', command)
+  })
+  view.webContents.on('will-prevent-unload', () => {
+    // An unsuccessful final write cancelled Cmd+Q. Let the user retry.
+    quitting = false
+    showWindow()
+  })
+  view.on('close', (event) => {
     try {
       if (!view.isFullScreen()) storeBounds(userDir, view.getNormalBounds())
     } catch {
       // Window placement is optional. Never interrupt a pending document save.
     }
+    if (process.platform !== 'darwin' || quitting || view.webContents.isCrashed()) return
+    event.preventDefault()
+    // Keep the live editor (selection, scroll position and undo stack) in the Dock.
+    view.webContents.send('prepareToHide', ++hideRequest)
   })
   view.on('closed', () => {
+    hideRequest++
     win = null
   })
   void view.loadFile(html)
 }
 if (!app.requestSingleInstanceLock()) app.quit()
 else {
-  app.on('second-instance', () => {
-    if (!win && app.isReady()) createWindow()
-    win?.restore()
-    win?.focus()
+  app.on('before-quit', () => {
+    quitting = true
+    hideRequest++
   })
-  app.on('window-all-closed', () => app.quit())
+  app.on('second-instance', () => showWindow())
+  app.on('window-all-closed', () => {
+    if (process.platform !== 'darwin') app.quit()
+  })
   app
     .whenReady()
     .then(() => {
@@ -435,9 +473,7 @@ else {
       createMenu()
       setupIPC()
       createWindow()
-      app.on('activate', () => {
-        if (!win) createWindow()
-      })
+      app.on('activate', () => showWindow())
     })
     .catch((e) => {
       dialog.showErrorBox('启动失败', message(e))

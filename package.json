@@ -1,7 +1,7 @@
 {
   "name": "resume-studio",
   "productName": "Resume Studio",
-  "version": "1.1.0",
+  "version": "1.1.1",
   "description": "本地简历编辑器 · Offline résumé editor for macOS",
   "license": "MIT",
   "private": true,
@@ -16,7 +16,7 @@
     "workflows": "npm run build && node tests/workflows.mjs",
     "format": "prettier --write src app scripts tests",
     "verify": "npm run typecheck && npm test && npm run build",
-    "test:desktop": "npm run build && node tests/smoke.mjs && node tests/workflows.mjs && node tests/editing.mjs && node tests/appearance.mjs"
+    "test:desktop": "npm run build && node tests/smoke.mjs && node tests/workflows.mjs && node tests/editing.mjs && node tests/appearance.mjs && node tests/dock.mjs"
   },
   "engines": {
     "node": ">=22.16"

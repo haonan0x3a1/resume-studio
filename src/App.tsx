@@ -135,6 +135,16 @@ export function App() {
       .catch((e) => setFatal(errorText(e)))
   }
   useEffect(() => {
+    // A retained macOS window never fires beforeunload on an ordinary close.
+    const offHide = window.studio.onBeforeHide(async () => {
+      try {
+        await save()
+        return latest.current === written.current
+      } catch (e) {
+        notify(errorText(e), true)
+        return false
+      }
+    })
     start()
     function flush(e: BeforeUnloadEvent) {
       if (!latest.current || written.current === latest.current) return
@@ -148,7 +158,10 @@ export function App() {
       } else written.current = latest.current
     }
     window.addEventListener('beforeunload', flush)
-    return () => window.removeEventListener('beforeunload', flush)
+    return () => {
+      offHide()
+      window.removeEventListener('beforeunload', flush)
+    }
   }, [])
   // One renderer owns mutations. Electron processes local commits in IPC order.
   async function save() {

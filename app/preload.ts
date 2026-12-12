@@ -11,6 +11,13 @@ const studio: Studio = {
   },
   save: (data) => call('save', data),
   saveNow: (data) => ipcRenderer.sendSync('saveNow', data),
+  onBeforeHide: (save) => {
+    const listener = async (_: unknown, request: number) => {
+      if (await save()) ipcRenderer.send('hideSavedWindow', request)
+    }
+    ipcRenderer.on('prepareToHide', listener)
+    return () => ipcRenderer.off('prepareToHide', listener)
+  },
   onCommand: (fn) => {
     const listener = (_: unknown, type: Command) => fn(type)
     ipcRenderer.on('command', listener)
