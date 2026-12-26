@@ -1,4 +1,4 @@
-import { useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react'
+import { memo, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react'
 import { Mail, Phone, MapPin, Globe2, CalendarDays, CircleUserRound } from 'lucide-react'
 import {
   contactURL,
@@ -63,182 +63,201 @@ function Link({ url, children }: { url: string; children: ReactNode }) {
     <>{children}</>
   )
 }
-function ProfileBlock({ doc, photo, edit }: { doc: Doc; photo?: string; edit?: Editing }) {
-  const { profile: p, style: s } = doc
-  return (
-    <div
-      className={'rs-profile align-' + s.align}
-      data-sid="profile"
-      onClick={() => edit?.select({ sid: 'profile' })}
-    >
-      <div className="rs-bio">
-        <div className="rs-name">
-          <Field
-            label="你的姓名"
-            text={p.name}
-            change={edit ? (v) => edit.profile({ name: v }) : undefined}
-          />
-        </div>
-        {p.title && (
-          <div className="rs-intro">
+const ProfileBlock = memo(
+  function ProfileBlock({ doc, photo, edit }: { doc: Doc; photo?: string; edit?: Editing }) {
+    const { profile: p, style: s } = doc
+    return (
+      <div
+        className={'rs-profile align-' + s.align}
+        data-sid="profile"
+        onClick={() => edit?.select({ sid: 'profile' })}
+        onFocus={() => edit?.select({ sid: 'profile' })}
+      >
+        <div className="rs-bio">
+          <div className="rs-name">
             <Field
-              label="求职方向"
-              text={p.title}
-              change={edit ? (v) => edit.profile({ title: v }) : undefined}
+              label="你的姓名"
+              text={p.name}
+              change={edit ? (v) => edit.profile({ name: v }) : undefined}
+            />
+          </div>
+          {p.title && (
+            <div className="rs-intro">
+              <Field
+                label="求职方向"
+                text={p.title}
+                change={edit ? (v) => edit.profile({ title: v }) : undefined}
+              />
+            </div>
+          )}
+          <div className="rs-contacts">
+            {p.contacts.map((c, n) => {
+              const Icon = icons[c.type]
+              return c.value ? (
+                <div className="rs-contact" key={c.id}>
+                  {s.icons && <Icon />}
+                  <Link url={contactURL(c)}>
+                    <Field
+                      label="联系方式"
+                      text={c.value}
+                      change={
+                        edit
+                          ? (v) =>
+                              edit.profile({
+                                contacts: p.contacts.map((a, k) => (k === n ? { ...a, value: v } : a)),
+                              })
+                          : undefined
+                      }
+                    />
+                  </Link>
+                </div>
+              ) : null
+            })}
+          </div>
+        </div>
+        {photo && s.showPhoto && (
+          <div className="rs-photo">
+            <img
+              src={photo}
+              alt="证件照"
+              draggable={false}
+              style={{
+                objectPosition: s.photoX + '% ' + s.photoY + '%',
+                transformOrigin: s.photoX + '% ' + s.photoY + '%',
+                transform: 'scale(' + s.photoScale + ')',
+              }}
             />
           </div>
         )}
-        <div className="rs-contacts">
-          {p.contacts.map((c, n) => {
-            const Icon = icons[c.type]
-            return c.value ? (
-              <div className="rs-contact" key={c.id}>
-                {s.icons && <Icon />}
-                <Link url={contactURL(c)}>
-                  <Field
-                    label="联系方式"
-                    text={c.value}
-                    change={
-                      edit
-                        ? (v) =>
-                            edit.profile({
-                              contacts: p.contacts.map((a, k) => (k === n ? { ...a, value: v } : a)),
-                            })
-                        : undefined
-                    }
-                  />
-                </Link>
-              </div>
-            ) : null
-          })}
-        </div>
-      </div>
-      {photo && s.showPhoto && (
-        <div className="rs-photo">
-          <img
-            src={photo}
-            alt="证件照"
-            draggable={false}
-            style={{
-              objectPosition: s.photoX + '% ' + s.photoY + '%',
-              transformOrigin: s.photoX + '% ' + s.photoY + '%',
-              transform: 'scale(' + s.photoScale + ')',
-            }}
-          />
-        </div>
-      )}
-    </div>
-  )
-}
-function Row({ row, edit }: { row: Block; edit?: Editing }) {
-  const s = row.section!,
-    i = row.item
-  if (row.kind === 'title')
-    return (
-      <div className="rs-section" data-sid={s.id} onClick={() => edit?.select({ sid: s.id })}>
-        <div>
-          <Field
-            label="栏目名称"
-            text={s.title}
-            change={edit ? (v) => edit.section(s, { title: v }) : undefined}
-          />
-        </div>
       </div>
     )
-  if (!i) return null
-  const field = (k: 'title' | 'subtitle' | 'period' | 'right' | 'note', rich = false) => {
-    return (
-      <Field
-        label="简历文字"
-        text={i[k]}
-        rich={rich}
-        change={edit ? (v) => edit.item(s, i, { [k]: v }) : undefined}
-      />
-    )
-  }
-  const point = row.point === undefined ? null : i.bullets[row.point]
-  const change = (p: Partial<Item['bullets'][number]>) =>
-    edit?.item(s, i, { bullets: i.bullets.map((b, n) => (n === row.point ? { ...b, ...p } : b)) })
-  const sel = { sid: s.id, iid: i.id }
-  const attrs = {
-    'data-sid': s.id,
-    'data-iid': i.id,
-    onClick: () => edit?.select(sel),
-    onFocus: () => edit?.select(sel),
-  }
-  if (point)
-    return (
-      <div {...attrs} className={'rs-point' + (row.first ? ' rs-entry' : '')}>
-        <div>
-          {point.label && (
-            <strong>
-              <Field
-                label="标签"
-                text={point.label}
-                change={edit ? (v) => change({ label: v }) : undefined}
-              />
-            </strong>
-          )}
-          <Field
-            rich
-            label="描述"
-            text={point.text}
-            change={edit ? (v) => change({ text: v }) : undefined}
-          />
+  },
+  (a, b) =>
+    a.doc.profile === b.doc.profile &&
+    a.doc.style === b.doc.style &&
+    a.photo === b.photo &&
+    a.edit === b.edit,
+)
+const Row = memo(
+  function Row({ row, edit }: { row: Block; edit?: Editing }) {
+    const s = row.section!,
+      i = row.item
+    if (row.kind === 'title')
+      return (
+        <div className="rs-section" data-sid={s.id} onClick={() => edit?.select({ sid: s.id })}>
+          <div>
+            <Field
+              label="栏目名称"
+              text={s.title}
+              change={edit ? (v) => edit.section(s, { title: v }) : undefined}
+            />
+          </div>
         </div>
-      </div>
-    )
-  if (s.kind === 'bullets')
-    return (
-      <div {...attrs} className="rs-point">
-        {field('note', true)}
-      </div>
-    )
-  const separate = !!i.subtitle || !!i.right
-  return (
-    <div {...attrs} className="rs-entry">
-      {s.kind === 'papers' ? (
-        <div className="rs-citation">
-          {i.subtitle && (
-            <>
-              <strong>{field('subtitle')}</strong>{' '}
-            </>
-          )}
-          <Link url={i.url}>{field('title')}</Link>
-          {i.right && (
-            <>
-              {', '}
-              {field('right')}
-            </>
-          )}
-          {i.period && <> {field('period')}</>}
-        </div>
-      ) : (
-        <>
-          {(i.title || i.right || (!separate && i.period)) && (
-            <div className="rs-row">
+      )
+    if (!i) return null
+    const field = (k: 'title' | 'subtitle' | 'period' | 'right' | 'note', rich = false) => {
+      return (
+        <Field
+          label="简历文字"
+          text={i[k]}
+          rich={rich}
+          change={edit ? (v) => edit.item(s, i, { [k]: v }) : undefined}
+        />
+      )
+    }
+    const point = row.point === undefined ? null : i.bullets[row.point]
+    const change = (p: Partial<Item['bullets'][number]>) =>
+      edit?.item(s, i, { bullets: i.bullets.map((b, n) => (n === row.point ? { ...b, ...p } : b)) })
+    const sel = { sid: s.id, iid: i.id }
+    const attrs = {
+      'data-sid': s.id,
+      'data-iid': i.id,
+      onClick: () => edit?.select(sel),
+      onFocus: () => edit?.select(sel),
+    }
+    if (point)
+      return (
+        <div {...attrs} className={'rs-point' + (row.first ? ' rs-entry' : '')}>
+          <div>
+            {point.label && (
               <strong>
-                <Link url={i.url}>{field('title')}</Link>
+                <Field
+                  label="标签"
+                  text={point.label}
+                  change={edit ? (v) => change({ label: v }) : undefined}
+                />
               </strong>
-              {i.right ? (
-                <span>{field('right')}</span>
-              ) : !separate && i.period ? (
+            )}
+            <Field
+              rich
+              label="描述"
+              text={point.text}
+              change={edit ? (v) => change({ text: v }) : undefined}
+            />
+          </div>
+        </div>
+      )
+    if (s.kind === 'bullets')
+      return (
+        <div {...attrs} className="rs-point">
+          {field('note', true)}
+        </div>
+      )
+    const separate = !!i.subtitle || !!i.right
+    return (
+      <div {...attrs} className="rs-entry">
+        {s.kind === 'papers' ? (
+          <div className="rs-citation">
+            {i.subtitle && (
+              <>
+                <strong>{field('subtitle')}</strong>{' '}
+              </>
+            )}
+            <Link url={i.url}>{field('title')}</Link>
+            {i.right && (
+              <>
+                {', '}
+                {field('right')}
+              </>
+            )}
+            {i.period && <> {field('period')}</>}
+          </div>
+        ) : (
+          <>
+            {(i.title || i.right || (!separate && i.period)) && (
+              <div className="rs-row">
+                <strong>
+                  <Link url={i.url}>{field('title')}</Link>
+                </strong>
+                {i.right ? (
+                  <span>{field('right')}</span>
+                ) : !separate && i.period ? (
+                  <span>{field('period')}</span>
+                ) : null}
+              </div>
+            )}
+            {separate && (i.subtitle || i.period) && (
+              <div className="rs-row rs-sub">
+                <span>{field('subtitle')}</span>
                 <span>{field('period')}</span>
-              ) : null}
-            </div>
-          )}
-          {separate && (i.subtitle || i.period) && (
-            <div className="rs-row rs-sub">
-              <span>{field('subtitle')}</span>
-              <span>{field('period')}</span>
-            </div>
-          )}
-        </>
-      )}
-      {i.note && <div className="rs-note">{field('note', true)}</div>}
-    </div>
-  )
-}
+              </div>
+            )}
+          </>
+        )}
+        {i.note && <div className="rs-note">{field('note', true)}</div>}
+      </div>
+    )
+  },
+  ({ row: a, edit: x }, { row: b, edit: y }) =>
+    x === y &&
+    a.kind === b.kind &&
+    a.item === b.item &&
+    a.first === b.first &&
+    a.point === b.point &&
+    a.section?.id === b.section?.id &&
+    a.section?.kind === b.section?.kind &&
+    (a.kind !== 'title' || a.section?.title === b.section?.title),
+)
 function usePaper(doc: Doc, photo: string | undefined) {
   const el = useRef<HTMLDivElement>(null)
   const rows = useMemo(() => blocks(doc), [doc])
@@ -253,11 +272,11 @@ function usePaper(doc: Doc, photo: string | undefined) {
   const freeze = useRef(false)
   function recompute() {
     const root = el.current
-    if (!root) return
+    // Keep the caret and IME composition in place. Measure the latest tree on blur.
+    if (!root || (freeze.current && (document.activeElement as HTMLElement)?.isContentEditable)) return
     const size = (e: Element) => e.getBoundingClientRect().height
     const heights = (sel: string) => Array.from(root.querySelector(sel)?.children || [], size)
     const next = measure(doc.style, size(root.children[0]), rows, heights('.rs-main'), heights('.rs-side'))
-    if (freeze.current && (document.activeElement as HTMLElement)?.isContentEditable) return
     freeze.current = false
     setPages((old) => (JSON.stringify(old) === JSON.stringify(next) ? old : next))
   }
@@ -316,6 +335,17 @@ export function Pages({
   onLayout: (s: Sheets) => void
 }) {
   const { draw, pages, freeze, measuring, recompute, vars } = usePaper(doc, photo)
+  const live = useRef(edit)
+  live.current = edit
+  const actions = useMemo<Editing>(
+    () => ({
+      profile: (p) => live.current?.profile(p),
+      section: (s, p) => live.current?.section(s, p),
+      item: (s, i, p) => live.current?.item(s, i, p),
+      select: (v) => live.current?.select(v),
+    }),
+    [],
+  )
   useLayoutEffect(() => onLayout(pages), [pages])
   return (
     <div
@@ -341,7 +371,7 @@ export function Pages({
           style={{ width: 210 * px * zoom, height: pages.height * px * zoom }}
         >
           <div className="rs-scale" style={{ transform: 'scale(' + zoom + ')' }}>
-            {draw(n, edit)}
+            {draw(n, edit ? actions : undefined)}
           </div>
           {pages.count > 1 && (
             <span className="rs-number">
@@ -353,7 +383,7 @@ export function Pages({
     </div>
   )
 }
-export function Thumbnail({ doc, photo }: { doc: Doc; photo?: string }) {
+export const Thumbnail = memo(function Thumbnail({ doc, photo }: { doc: Doc; photo?: string }) {
   const el = useRef<HTMLDivElement>(null)
   const rows = useMemo(() => blocks(doc), [doc])
   const dual = doc.style.layout === 'two' && rows.main.length && rows.side.length
@@ -384,4 +414,4 @@ export function Thumbnail({ doc, photo }: { doc: Doc; photo?: string }) {
       </div>
     </div>
   )
-}
+})

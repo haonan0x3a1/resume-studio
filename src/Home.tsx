@@ -1,4 +1,4 @@
-import { useEffect, useState, type ReactNode } from 'react'
+import { memo, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import {
   Archive,
   ArchiveRestore,
@@ -252,6 +252,42 @@ function Welcome() {
     </div>
   )
 }
+// Keep a document-sized placeholder outside the scroll area. A large library
+// should never need a fully typeset preview of every offscreen document.
+const CardPreview = memo(function CardPreview({
+  r,
+  photo,
+  defer,
+}: {
+  r: Resume
+  photo?: string
+  defer: boolean
+}) {
+  const placeholder = useRef<HTMLDivElement>(null)
+  const [near, setNear] = useState(false)
+  useEffect(() => {
+    if (!defer) {
+      setNear(false)
+      return
+    }
+    if (!placeholder.current) return
+    const card = placeholder.current.parentElement!
+    const observer = new IntersectionObserver(
+      (entries) => {
+        setNear(entries[0].isIntersecting)
+      },
+      { root: card.closest('.main-scroll'), rootMargin: '600px' },
+    )
+    observer.observe(card)
+    return () => observer.disconnect()
+  }, [defer])
+  return !defer || near ? (
+    <Thumbnail doc={r.doc} photo={photo} />
+  ) : (
+    <div ref={placeholder} className="thumb" aria-hidden="true" />
+  )
+})
+
 function Files({ tab }: { tab: Tab }) {
   const app = useStudio()
   const [q, query] = useState('')
@@ -263,11 +299,10 @@ function Files({ tab }: { tab: Tab }) {
     if (tab === 'favorites') return r.status === 'active' && r.favorite
     return r.status === (tab === 'archive' ? 'archived' : tab === 'trash' ? 'trash' : 'active')
   })
+  const term = q.toLowerCase().trim()
   const matches = rows
     .filter((r) =>
-      (r.title + ' ' + r.doc.profile.name + ' ' + r.doc.profile.title)
-        .toLowerCase()
-        .includes(q.toLowerCase().trim()),
+      (r.title + ' ' + r.doc.profile.name + ' ' + r.doc.profile.title).toLowerCase().includes(term),
     )
     .sort((a, b) => (sort === 'updated' ? b.updated - a.updated : a.title.localeCompare(b.title, 'zh-CN')))
   useEffect(() => {
@@ -354,7 +389,7 @@ function Files({ tab }: { tab: Tab }) {
         />
       )}
       <div className={grid ? 'doc-grid' : 'doc-list'}>
-        {matches.map((r) => {
+        {matches.map((r, index) => {
           const open = (e: React.MouseEvent) => {
             e.preventDefault()
             pop({ r, x: e.clientX, y: e.clientY + 5 })
@@ -368,7 +403,7 @@ function Files({ tab }: { tab: Tab }) {
                 onClick={edit}
                 aria-label={r.status === 'trash' ? '恢复' + r.title : '打开' + r.title}
               >
-                <Thumbnail doc={r.doc} photo={id ? app.photos[id] : undefined} />
+                <CardPreview r={r} photo={id ? app.photos[id] : undefined} defer={index >= 12} />
                 {!r.doc.profile.name && !r.doc.sections.some((s) => s.items.length) && (
                   <FileText className="blank-icon" />
                 )}
@@ -571,6 +606,13 @@ export function Settings() {
 export function Home({ tab }: { tab: Tab }) {
   const app = useStudio()
   const [dragging, setDragging] = useState(false)
+  useLayoutEffect(() => {
+    window.studio.chrome?.({
+      screen: 'home',
+      tab,
+      count: app.db.resumes.filter((r) => r.status === 'active').length,
+    })
+  }, [tab, app.db.resumes])
   return (
     <div
       className="workspace"
@@ -606,7 +648,7 @@ export function Home({ tab }: { tab: Tab }) {
           </div>
         </div>
       )}
-      <Navigation tab={tab} />
+      {!window.studio.chrome && <Navigation tab={tab} />}
       <main className="home-body">
         <div className="window-strip drag" />
         <div className="main-scroll scroller" key={tab}>

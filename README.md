@@ -2,12 +2,16 @@
 
 一款面向 macOS 的离线简历编辑器。把经历存入本机资料库，按岗位组合不同简历，投递时留存当时的 PDF。
 
-**[下载 Mac 版](https://github.com/haonan0x3a1/resume-studio/releases/latest)** · [更新记录](docs/releases/1.1.1.md) · [开发说明](docs/development.md) · [MIT 许可证](LICENSE)
+**[下载 Mac 版](https://github.com/haonan0x3a1/resume-studio/releases/latest)** · [更新记录](docs/releases/1.2.0.md) · [开发说明](docs/development.md) · [MIT 许可证](LICENSE)
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/editor-dark.png">
   <img src="docs/editor.png" alt="Resume Studio 编辑器，左侧调整结构，中间编辑纸面，右侧修改排版">
 </picture>
+
+## 原生 Mac 界面
+
+窗口、工具栏和侧栏采用 AppKit。macOS 26 及以上系统使用原生 Liquid Glass，纸面保持白底。选择「减少透明度」或「增强对比度」后，侧栏切换为实色。编辑与排版使用系统 WebKit，下载的应用不包含独立浏览器运行时。
 
 ## 安装
 
@@ -15,7 +19,9 @@
 2. 打开磁盘镜像，将 **Resume Studio** 拖到「应用程序」。首次启动可用内置虚构示例试试排版与 PDF 导出。
 3. 在「设置 → 外观」选择跟随系统、浅色或深色，也可以从 macOS 菜单栏「显示 → 外观」切换。编辑和导出的纸张始终为白色。
 
-当前安装包在 macOS 27.2.1、Apple 芯片的 Mac 上测试，使用本地 ad hoc 签名，未经 Apple 公证。系统可能阻止打开从网络下载的应用，请阅读 [Apple 的安全说明](https://support.apple.com/zh-cn/102445)。也可以按下方步骤从源码构建。
+从 1.1 系列升级前，建议在「设置」中导出一份完整备份，按 **⌘Q** 退出旧版，再替换原应用。新版沿用原资料库，保留已归档的 PDF。由于文字排版引擎变化，再次导出前请检查换行、分页和长单页高度。
+
+安装包面向搭载 Apple 芯片的 Mac，最低部署版本为 macOS 13。已在 macOS 27.3 实机测试。应用使用本地 ad hoc 签名，未经 Apple 公证。系统可能阻止打开从网络下载的应用，请阅读 [Apple 的安全说明](https://support.apple.com/zh-cn/102445)。也可以按下方步骤从源码构建。
 
 ## 使用
 
@@ -24,7 +30,7 @@
 点击红色关闭按钮或按 **⌘W**，应用会保存修改并留在 Dock 中。点击 Dock 图标即可继续编辑，滚动位置、缩放和撤销记录都会保留。按 **⌘Q** 完全退出并释放内存。
 
 - 初次使用可以新建空白简历、选用虚构示例，或者从访达把一份 `.resume` 或旧版 `resume.json` 拖入简历库。导入会创建独立副本。旧版 JSON 中的照片路径不会自动读取，请在导入时另选照片。
-- 点击纸面编辑文字，在右侧补充链接、照片和经历要点。拖动左侧手柄调整栏目或条目顺序，隐藏的条目不会出现在 PDF 上。
+- 点击纸面编辑文字，在右侧补充链接、照片和经历要点。拖动左侧结构列表中的栏目或条目调整顺序，隐藏的条目不会出现在 PDF 上。
 - 选中描述文字可以加粗、斜体、加下划线或链接。右侧输入框支持 `**加粗**`、`*斜体*`、`__下划线__` 和 `[文字](https://example.com)`。建议每段只使用一种格式。
 - 在「排版」中切换六套模板，调整字号、边距、色彩、照片位置和单双栏。双栏可以在每个栏目的「内容」面板指定主栏或侧栏。自定义模板只保存样式。
 - 在简历卡片的「更多」菜单批量收录可见经历。插入经历时会复制一份，修改某份简历不会联动修改其他简历。
@@ -70,16 +76,16 @@ PDF 的纸张宽度固定为 210 mm。长单页高度根据内容计算。更换
 
 ## 从源码构建
 
-使用 macOS、Xcode Command Line Tools 和 Node.js 22.16 或更新版本。首次安装依赖和获取 Electron 运行时需要联网。
+准备带 macOS 26 或更新 SDK 的 Xcode 或命令行工具，以及 Node.js 22.16 或更新版本。首次安装 JavaScript 依赖需要联网。下面的命令会跳过仅供旧版回归测试使用的 Electron 运行时。
 
 ```sh
-npm ci
+ELECTRON_SKIP_BINARY_DOWNLOAD=1 npm ci
 npm run verify
 npm start
 ```
 
 ```sh
-npm run test:desktop
+npm run test:mac
 npm run dist
 ```
 

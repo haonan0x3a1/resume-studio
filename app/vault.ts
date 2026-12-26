@@ -13,16 +13,8 @@ import path from 'node:path'
 import { gzipSync, gunzipSync } from 'node:zlib'
 import { createHash, randomUUID } from 'node:crypto'
 import { z } from 'zod'
-import {
-  type DB,
-  type Resume,
-  assetIds,
-  emptyDB,
-  dbSchema,
-  resumeSchema,
-  makeResume,
-  uid,
-} from '../src/model'
+import { dbSchema, resumeSchema } from '../src/schema'
+import { type DB, type Resume, assetIds, emptyDB, makeResume, uid } from '../src/model'
 import { legacy } from '../src/legacy'
 
 export const MB = 1024 * 1024

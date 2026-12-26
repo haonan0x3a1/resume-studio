@@ -1,15 +1,6 @@
-import { z } from 'zod'
-import {
-  contact,
-  contactNames,
-  item,
-  bullet,
-  section,
-  preset,
-  kindNames,
-  docSchema,
-  type Doc,
-} from './model'
+import * as z from 'zod'
+import { docSchema } from './schema'
+import { contact, contactNames, item, bullet, section, preset, kindNames, type Doc } from './model'
 
 const text = z.string().optional().default('')
 const oldItem = z.union([

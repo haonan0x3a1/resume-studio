@@ -147,7 +147,7 @@ export function App() {
     })
     start()
     function flush(e: BeforeUnloadEvent) {
-      if (!latest.current || written.current === latest.current) return
+      if (!window.studio.saveNow || !latest.current || written.current === latest.current) return
       clearTimeout(timer.current)
       const problem = window.studio.saveNow(latest.current)
       if (problem) {
@@ -163,7 +163,7 @@ export function App() {
       window.removeEventListener('beforeunload', flush)
     }
   }, [])
-  // One renderer owns mutations. Electron processes local commits in IPC order.
+  // One editor owns mutations. The desktop host commits local writes in order.
   async function save() {
     clearTimeout(timer.current)
     const data = latest.current
@@ -227,7 +227,7 @@ export function App() {
   }
   useEffect(() =>
     window.studio.onCommand((c) => {
-      if (working.current) return
+      if (working.current || typeof c !== 'string') return
       if (document.querySelector('dialog[open]')) {
         if (!active && (c === 'redo' || c === 'undo')) document.execCommand(c)
         return
@@ -242,6 +242,7 @@ export function App() {
         })
       if (c === 'choose') importOne()
       if (!active) {
+        if (c.startsWith('tab:')) home(c.slice(4) as Tab)
         if (c === 'search') {
           home()
           requestAnimationFrame(() => document.querySelector<HTMLInputElement>('.resume-search')?.focus())

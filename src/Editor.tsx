@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import {
   ArrowLeft,
   Check,
@@ -27,6 +27,8 @@ import { Library, SectionDialog, Templates, Versions } from './Collections'
 import { useStudio } from './context'
 import {
   item,
+  move,
+  titleOf,
   section,
   uid,
   type Doc,
@@ -41,7 +43,22 @@ import { compact, px, type Sheets } from './pagination'
 import { Icon, Modal } from './ui'
 import { Pages } from './Paper'
 import { FormatBar } from './Rich'
-import type { Command } from './api'
+import type { Command, StructureAction, StructureRow } from './api'
+
+// Walk changed paths only. Retain no-op detection for blur, sliders and undo grouping.
+function sameBranch(a: unknown, b: unknown): boolean {
+  if (a === b) return true
+  if (!a || !b || typeof a !== 'object' || typeof b !== 'object') return false
+  const keys = Object.keys(a)
+  return (
+    keys.length === Object.keys(b).length &&
+    keys.every(
+      (k) =>
+        Object.hasOwn(b, k) &&
+        sameBranch((a as Record<string, unknown>)[k], (b as Record<string, unknown>)[k]),
+    )
+  )
+}
 
 type Scale = number | 'width' | 'page'
 type Overlay = 'section' | 'templates' | 'library' | 'versions' | 'more' | 'zoom' | ''
@@ -88,8 +105,9 @@ export function Editor({ resume: r }: { resume: Resume }) {
   function patch(part: Partial<Doc>, key = '') {
     const s = stack.current
     const original = current.current
+    // Updates only replace the edited branch. Do not serialize every section per keystroke.
+    if ((Object.keys(part) as (keyof Doc)[]).every((k) => sameBranch(original[k], part[k]))) return
     const next = { ...original, ...part }
-    if (JSON.stringify(original) === JSON.stringify(next)) return
     if (!key || key !== s.key || Date.now() - s.time > 850) {
       s.undo.push(original)
       if (s.undo.length > 100) s.undo.shift()
@@ -146,8 +164,16 @@ export function Editor({ resume: r }: { resume: Resume }) {
     profile: (p: Partial<Doc['profile']>) =>
       patch({ profile: { ...current.current.profile, ...p } }, 'profile'),
     section: (s: Section, p: Partial<Section>) => setSec(s, p, 'title-' + s.id),
-    item: (s: Section, i: Item, p: Partial<Item>) =>
-      setSec(s, { items: s.items.map((v) => (v.id === i.id ? { ...v, ...p } : v)) }, 'item-' + i.id),
+    item: (s: Section, i: Item, p: Partial<Item>) => {
+      // Unchanged rows may have been rendered before a sibling was edited.
+      const section = current.current.sections.find((v) => v.id === s.id)
+      if (section)
+        setSec(
+          section,
+          { items: section.items.map((v) => (v.id === i.id ? { ...v, ...p } : v)) },
+          'item-' + i.id,
+        )
+    },
   }
   function insert(rows: Experience[]) {
     const list = doc.sections.slice()
@@ -305,8 +331,97 @@ export function Editor({ resume: r }: { resume: Resume }) {
     show('')
     setPreview((v) => !v)
   }
+  function editableCopy() {
+    show('')
+    void app.run(async () => {
+      if (await window.studio.document(r)) app.notify('已导出可编辑简历')
+    })
+  }
+  function structure({ method, sid, iid, to }: StructureAction) {
+    if (preview || !left || document.querySelector('dialog[open]')) return
+    if (method === 'section') return show('section')
+    if (method === 'library') return show('library')
+    if (method === 'jump' && sid === 'profile') return select({ sid }, true)
+    const sections = current.current.sections
+    const index = sections.findIndex((s) => s.id === sid)
+    const s = sections[index]
+    if (!s) return
+    if (method === 'jump') select({ sid, iid }, true)
+    if (method === 'toggle') setSec(s, { hidden: !s.hidden })
+    if (method === 'add') {
+      const v = item()
+      setSec(s, { items: [...s.items, v] })
+      select({ sid, iid: v.id })
+    }
+    if (method === 'move') {
+      if (iid)
+        setSec(s, {
+          items: move(
+            s.items,
+            s.items.findIndex((i) => i.id === iid),
+            s.items.findIndex((i) => i.id === to),
+          ),
+        })
+      else
+        patch({
+          sections: move(
+            sections,
+            index,
+            sections.findIndex((x) => x.id === to),
+          ),
+        })
+    }
+  }
+  const initial = Array.from(doc.profile.name.slice(0, 2))[0] || '我'
+  const outline = useMemo(() => {
+    if (!window.studio.chrome || preview || !left) return null
+    const rows: StructureRow[] = [
+      { kind: 'profile', sid: 'profile', title: initial, active: sel.sid === 'profile' },
+    ]
+    for (const s of doc.sections) {
+      rows.push({
+        kind: 'section',
+        sid: s.id,
+        title: s.title.slice(0, 160) || '未命名栏目',
+        hidden: s.hidden,
+        active: s.id === sel.sid,
+        count: s.items.length,
+      })
+      if (sel.sid !== s.id || s.hidden) continue
+      for (const i of s.items)
+        rows.push({
+          kind: 'entry',
+          sid: s.id,
+          iid: i.id,
+          title: titleOf(i).slice(0, 160),
+          hidden: i.hidden,
+          active: i.id === sel.iid,
+        })
+      rows.push({ kind: 'add', sid: s.id, title: '添加条目' })
+    }
+    rows.push({ kind: 'new', sid: '', title: '添加栏目' })
+    return rows
+  }, [initial, doc.sections, preview, left, sel.sid, sel.iid])
+  const percent = Math.round(zoom * 100)
+  const canUndo = !!stack.current.undo.length,
+    canRedo = !!stack.current.redo.length
+  useLayoutEffect(() => {
+    window.studio.chrome?.({
+      screen: 'editor',
+      title: r.title,
+      saved: app.saveState,
+      undo: canUndo,
+      redo: canRedo,
+      zoom: percent,
+      scale,
+      preview,
+      outline,
+      blocked: blocked || !!fitting,
+    })
+  }, [r.title, app.saveState, canUndo, canRedo, percent, scale, preview, outline, blocked, fitting])
   useEffect(() =>
     window.studio.onCommand((cmd: Command) => {
+      if (typeof cmd !== 'string') return structure(cmd)
       const input = document.activeElement as HTMLElement
       if (cmd === 'undo' || cmd === 'redo') {
         if (input?.matches('input,textarea,[contenteditable]')) document.execCommand(cmd)
@@ -314,6 +429,13 @@ export function Editor({ resume: r }: { resume: Resume }) {
       } else if (!document.querySelector('dialog[open]')) {
         if (cmd === 'export') print()
         if (cmd === 'version') void version()
+        if (cmd === 'history') show('versions')
+        if (cmd === 'rename') void app.rename(r)
+        if (cmd === 'document') editableCopy()
+        if (cmd === 'undoDocument' || cmd === 'redoDocument') undo(cmd === 'redoDocument')
+        if (cmd === 'zoomIn') changeScale(zoom + 0.1)
+        if (cmd === 'zoomOut') changeScale(zoom - 0.1)
+        if (cmd.startsWith('zoom:')) changeScale(Number(cmd.slice(5)))
         if (cmd === 'settings') show('')
         if (cmd === 'preview') togglePreview()
         if (cmd === 'fitWidth') changeScale('width')
@@ -350,121 +472,116 @@ export function Editor({ resume: r }: { resume: Resume }) {
   return (
     <div className={'editor' + (preview ? ' is-preview' : '')}>
       {menu && <div className="click-away" onClick={() => show('')} />}
-      <header className="editor-bar drag">
-        <div className="editor-heading row">
-          <Icon title="返回简历库" onClick={() => app.home()}>
-            <ArrowLeft />
-          </Icon>
-          <button className="title-btn" title="重命名简历" onClick={() => app.rename(r)}>
-            {r.title}
-          </button>
-          <span role="status" className={'saved ' + (app.saveState === '保存失败' ? 'bad' : '')}>
-            {app.saveState === '保存失败' ? <CloudOff /> : <Check />}
-            {app.saveState}
-          </span>
-        </div>
-        <div className="row edit-buttons">
-          {!preview && (
-            <div className="control-group row tight">
-              <Icon title="撤销" disabled={!stack.current.undo.length} onClick={() => undo()}>
-                <Undo2 />
-              </Icon>
-              <Icon title="重做" disabled={!stack.current.redo.length} onClick={() => undo(true)}>
-                <Redo2 />
-              </Icon>
-            </div>
-          )}
-          <div className="zoom-controls control-group row tight">
-            <Icon title="缩小" onClick={() => changeScale(zoom - 0.1)} disabled={zoom <= 0.3}>
-              <Minus />
+      {!window.studio.chrome && (
+        <header className="editor-bar drag">
+          <div className="editor-heading row">
+            <Icon title="返回简历库" onClick={() => app.home()}>
+              <ArrowLeft />
             </Icon>
-            <button
-              className="zoom-val"
-              title="缩放比例"
-              aria-label="缩放比例"
-              aria-expanded={overlay === 'zoom'}
-              onClick={() => show('zoom')}
-            >
-              {Math.round(zoom * 100)}% <ChevronDown />
+            <button className="title-btn" title="重命名简历" onClick={() => app.rename(r)}>
+              {r.title}
             </button>
-            <Icon title="放大" onClick={() => changeScale(zoom + 0.1)} disabled={zoom >= 2}>
-              <Plus />
+            <span role="status" className={'saved ' + (app.saveState === '保存失败' ? 'bad' : '')}>
+              {app.saveState === '保存失败' ? <CloudOff /> : <Check />}
+              {app.saveState}
+            </span>
+          </div>
+          <div className="row edit-buttons">
+            {!preview && (
+              <div className="control-group row tight">
+                <Icon title="撤销" disabled={!stack.current.undo.length} onClick={() => undo()}>
+                  <Undo2 />
+                </Icon>
+                <Icon title="重做" disabled={!stack.current.redo.length} onClick={() => undo(true)}>
+                  <Redo2 />
+                </Icon>
+              </div>
+            )}
+            <div className="zoom-controls control-group row tight">
+              <Icon title="缩小" onClick={() => changeScale(zoom - 0.1)} disabled={zoom <= 0.3}>
+                <Minus />
+              </Icon>
+              <button
+                className="zoom-val"
+                title="缩放比例"
+                aria-label="缩放比例"
+                aria-expanded={overlay === 'zoom'}
+                onClick={() => show('zoom')}
+              >
+                {Math.round(zoom * 100)}% <ChevronDown />
+              </button>
+              <Icon title="放大" onClick={() => changeScale(zoom + 0.1)} disabled={zoom >= 2}>
+                <Plus />
+              </Icon>
+              {overlay === 'zoom' && (
+                <div className="pop zoom-menu">
+                  {(['width', 'page', 0.5, 0.75, 1, 1.25, 1.5, 2] as const).map((z) => (
+                    <button key={z} aria-pressed={scale === z} onClick={() => changeScale(z)}>
+                      <span>{scale === z && <Check />}</span>
+                      {z === 'width' ? '适应宽度' : z === 'page' ? '适应整页' : Math.round(z * 100) + '%'}
+                      {typeof z === 'string' && <kbd aria-hidden="true">{z === 'width' ? '⌘0' : '⌘9'}</kbd>}
+                    </button>
+                  ))}
+                </div>
+              )}
+            </div>
+          </div>
+          <div className="row actions">
+            <Icon title="历史版本" onClick={() => show('versions')}>
+              <History />
             </Icon>
-            {overlay === 'zoom' && (
-              <div className="pop zoom-menu">
-                {(['width', 'page', 0.5, 0.75, 1, 1.25, 1.5, 2] as const).map((z) => (
-                  <button key={z} aria-pressed={scale === z} onClick={() => changeScale(z)}>
-                    <span>{scale === z && <Check />}</span>
-                    {z === 'width' ? '适应宽度' : z === 'page' ? '适应整页' : Math.round(z * 100) + '%'}
-                    {typeof z === 'string' && <kbd aria-hidden="true">{z === 'width' ? '⌘0' : '⌘9'}</kbd>}
+            <button className="btn ghost save-version" title="保存版本 (⇧⌘S)" onClick={version}>
+              <FileClock />
+              保存版本
+            </button>
+            <button className="btn" onClick={togglePreview}>
+              {preview ? (
+                <>
+                  <X />
+                  退出预览
+                </>
+              ) : (
+                <>
+                  <Eye />
+                  预览
+                </>
+              )}
+            </button>
+            <button className="btn primary" onClick={print} disabled={blocked || !!fitting}>
+              <Download />
+              导出 PDF
+            </button>
+            <div className="relative">
+              <Icon title="更多操作" onClick={() => show('more')}>
+                <MoreHorizontal />
+              </Icon>
+              {overlay === 'more' && (
+                <div className="pop end">
+                  <button onClick={version}>
+                    <FileClock />
+                    保存版本
                   </button>
-                ))}
-              </div>
-            )}
+                  <button onClick={editableCopy}>
+                    <Download />
+                    导出可编辑简历
+                  </button>
+                  <button
+                    onClick={() => {
+                      show('')
+                      app.settings()
+                    }}
+                  >
+                    <SettingsIcon />
+                    备份与设置
+                  </button>
+                </div>
+              )}
+            </div>
           </div>
-        </div>
-        <div className="row actions">
-          <Icon title="历史版本" onClick={() => show('versions')}>
-            <History />
-          </Icon>
-          <button className="btn ghost save-version" title="保存版本 (⇧⌘S)" onClick={version}>
-            <FileClock />
-            保存版本
-          </button>
-          <button className="btn" onClick={togglePreview}>
-            {preview ? (
-              <>
-                <X />
-                退出预览
-              </>
-            ) : (
-              <>
-                <Eye />
-                预览
-              </>
-            )}
-          </button>
-          <button className="btn primary" onClick={print} disabled={blocked || !!fitting}>
-            <Download />
-            导出 PDF
-          </button>
-          <div className="relative">
-            <Icon title="更多操作" onClick={() => show('more')}>
-              <MoreHorizontal />
-            </Icon>
-            {overlay === 'more' && (
-              <div className="pop end">
-                <button onClick={version}>
-                  <FileClock />
-                  保存版本
-                </button>
-                <button
-                  onClick={() => {
-                    show('')
-                    app.run(async () => {
-                      if (await window.studio.document(r)) app.notify('已导出可编辑简历')
-                    })
-                  }}
-                >
-                  <Download />
-                  导出可编辑简历
-                </button>
-                <button
-                  onClick={() => {
-                    show('')
-                    app.settings()
-                  }}
-                >
-                  <SettingsIcon />
-                  备份与设置
-                </button>
-              </div>
-            )}
-          </div>
-        </div>
-      </header>
+        </header>
+      )}
       <div className="desk">
-        {!preview && left && <Outline {...controls} />}
+        {!window.studio.chrome && !preview && left && <Outline {...controls} />}
         <div className="canvas scroller" ref={scroller} onScroll={pageNumber}>
           <Pages
             doc={doc}

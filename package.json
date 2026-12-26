@@ -1,28 +1,29 @@
 {
   "name": "resume-studio",
   "productName": "Resume Studio",
-  "version": "1.1.1",
+  "version": "1.2.0",
   "description": "本地简历编辑器 · Offline résumé editor for macOS",
   "license": "MIT",
   "private": true,
   "main": "dist/main.cjs",
   "scripts": {
     "typecheck": "tsc --noEmit",
-    "build": "node scripts/build.mjs",
-    "start": "npm run build && electron .",
+    "build": "node scripts/build.mjs && node scripts/mac.mjs web",
+    "start": "node scripts/mac.mjs dev && open \"tmp/native/Resume Studio Dev.app\"",
     "test": "node scripts/test.mjs",
     "smoke": "npm run build && node tests/smoke.mjs",
-    "dist": "npm run typecheck && npm run build && node scripts/package.mjs",
+    "dist": "npm run typecheck && node scripts/mac.mjs release",
     "workflows": "npm run build && node tests/workflows.mjs",
-    "format": "prettier --write src app scripts tests",
+    "format": "prettier --write src app scripts tests \"mac/*.{ts,css}\" && xcrun swift-format format -i mac/*.swift tests/mac/*.swift",
     "verify": "npm run typecheck && npm test && npm run build",
-    "test:desktop": "npm run build && node tests/smoke.mjs && node tests/workflows.mjs && node tests/editing.mjs && node tests/appearance.mjs && node tests/dock.mjs"
+    "test:desktop": "npm run build && node tests/smoke.mjs && node tests/workflows.mjs && node tests/editing.mjs && node tests/appearance.mjs && node tests/dock.mjs",
+    "test:mac": "npm run build && node scripts/mac.mjs test && node tests/mac/run.mjs",
+    "bench:mac": "node scripts/mac.mjs test && node tests/mac/run.mjs --benchmark"
   },
   "engines": {
     "node": ">=22.16"
   },
   "devDependencies": {
-    "@electron/packager": "20.3.1",
     "@resvg/resvg-js": "2.6.2",
     "@types/node": "24.19.5",
     "@types/react": "19.3.3",

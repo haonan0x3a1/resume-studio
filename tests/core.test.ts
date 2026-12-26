@@ -8,7 +8,8 @@ import { readMode, writeMode, readBounds, storeBounds, placeWindow } from '../ap
 import { legacy } from '../src/legacy'
 import { blocks, measure, paginate, compact } from '../src/pagination'
 import { sample } from '../src/sample'
-import { dbSchema, makeResume, emptyDB, preset, presets, uid, safeURL, move } from '../src/model'
+import { dbSchema } from '../src/schema'
+import { makeResume, emptyDB, preset, presets, uid, safeURL, move } from '../src/model'
 
 function temp(t: import('node:test').TestContext) {
   const root = mkdtempSync(join(tmpdir(), 'rs-core-'))
@@ -166,6 +167,14 @@ test('ToUnicode only normalizes compatibility radicals and ligatures on the targ
   assert.equal(
     repairCMap(cmap),
     '2 beginbfchar\n<02> <5DE5>\n<FB00> <006600660069>\nendbfchar\n<10> <FB03>',
+  )
+})
+
+test('Quartz ToUnicode ranges preserve ordinary runs and normalize shared Chinese glyphs', () => {
+  const source = '3 beginbfrange\n<21><21><2f2f>\n<22><23><2f00>\n<30><39><0030>\nendbfrange'
+  assert.equal(
+    repairCMap(source),
+    '3 beginbfrange\n<21><21><5DE5>\n<22><23>[<4E00> <4E28>]\n<30><39><0030>\nendbfrange',
   )
 })
 

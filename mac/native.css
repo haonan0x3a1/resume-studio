@@ -1,0 +1,58 @@
+@supports not (color: color-mix(in srgb, black, white)) {
+  .sheet {
+    --quiet: var(--paper-text);
+  }
+  .has-rules .rs-section > div {
+    border-bottom: 0.35mm solid var(--accent);
+  }
+  .design-clean.has-rules .rs-section > div::after {
+    background: var(--accent);
+  }
+}
+/* Native sidebar, title bar and toolbar live outside the web content. */
+:root[data-native] .workspace {
+  display: block;
+}
+:root[data-native] .home-body {
+  height: 100%;
+}
+:root[data-native] .window-strip,
+:root[data-native] .home-title {
+  display: none;
+}
+:root[data-native] .home-inner {
+  padding: 22px clamp(24px, 2.6vw, 46px) 42px;
+}
+:root[data-native] .home-body,
+:root[data-native] .inspector {
+  background: var(--surface);
+}
+:root[data-native] .outline {
+  background: var(--sidebar);
+}
+:root[data-native] .main-scroll,
+:root[data-native] .scroller {
+  overscroll-behavior: contain;
+}
+:root[data-native] .sheet,
+:root[data-native] input,
+:root[data-native] textarea,
+:root[data-native] [contenteditable] {
+  -webkit-user-select: text;
+}
+:root[data-native] .thumb {
+  -webkit-user-select: none;
+}
+:root[data-native] input[type='search'] {
+  -webkit-appearance: none;
+}
+:root[data-native] .editor-status {
+  height: 36px;
+}
+:root[data-native] .canvas {
+  padding-top: 26px;
+}
+:root[data-native] .outline-row,
+:root[data-native] .child-row {
+  border-radius: 10px;
+}
